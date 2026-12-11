@@ -108,15 +108,15 @@ export const auth = betterAuth({
 		updateAge: 60 * 60 * 24, // 1 day
 	},
 	/**
-	 * Database hooks — resolve pending company designations on sign-up.
+	 * Database hooks — audit instrumentation + pending designation resolution.
 	 *
-	 * When a user registers, we check if any company designated them by email
-	 * (via `pending_company_members`). If so, they are automatically granted the
-	 * designated role in those companies. This is the "factory onboarding" model:
-	 * the factory (super admin) creates the company and designates the owner's
-	 * email. The owner simply registers to receive access — no invite links.
+	 * - session.create.after → auth_events 'login' (tier 2, fire-and-forget —
+	 *   a log failure NEVER slows or breaks authentication).
+	 * - user.create.after → activity_log 'user.registered' (provenance) and
+	 *   resolves pending company designations ("factory onboarding" model:
+	 *   the factory designates the owner's email; registering grants access).
 	 *
-	 * The hook never throws — a DB error here must NOT block user registration.
+	 * Hooks never throw — a DB error here must NOT block user registration.
 	 * A safety-net fallback exists in GET /api/companies (resolvePendingMembers).
 	 */
 	databaseHooks: {
@@ -127,6 +127,41 @@ export const auth = betterAuth({
 					const { resolvePendingMembers } = await import('@modules/companies/designation');
 					if (newUser?.email) {
 						await resolvePendingMembers(newUser.email, newUser.id);
+					}
+
+					// Audit: user provenance (platform-level — companyId null).
+					// Best-effort, fire-and-forget, never blocks sign-up.
+					try {
+						const { logActivity } = await import('@modules/observability/activity-service');
+						void logActivity({
+							actorUserId: newUser.id,
+							actorEmail: newUser.email,
+							companyId: null,
+							action: 'user.registered',
+							entityType: 'user',
+							entityId: newUser.id,
+							entityLabel: newUser.email,
+						});
+					} catch {
+						/* never break registration */
+					}
+				},
+			},
+		},
+		session: {
+			create: {
+				after: async (newSession) => {
+					// Audit: login event (tier 2 — fire-and-forget, double catch).
+					try {
+						const { logAuthEvent } = await import('@modules/observability/auth-events-service');
+						logAuthEvent({
+							userId: newSession?.userId ?? null,
+							event: 'login',
+							ipAddress: newSession?.ipAddress ?? null,
+							userAgent: newSession?.userAgent ?? null,
+						});
+					} catch {
+						/* never break authentication */
 					}
 				},
 			},

@@ -68,6 +68,24 @@ export async function resolvePendingMembers(email: string, userId: string): Prom
 					userId,
 					normalizedEmail,
 				);
+
+				// Audit: the designation was claimed — closes the invitation cycle
+				// (designation.created -> member.added/designation.claimed). Best-effort.
+				try {
+					const { logActivity } = await import('@modules/observability/activity-service');
+					void logActivity({
+						actorUserId: userId,
+						actorEmail: normalizedEmail,
+						companyId: p.companyId,
+						action: 'designation.claimed',
+						entityType: 'designation',
+						entityId: p.id,
+						entityLabel: normalizedEmail,
+						metadata: { role: p.role },
+					});
+				} catch {
+					/* audit failure never blocks the grant */
+				}
 			}
 
 			// Mark as claimed regardless (even if already a member, the designation is consumed).

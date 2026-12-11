@@ -13,10 +13,12 @@
  * and duplicates the content-type header.
  */
 
+import { getAuditIp } from '@common/audit/ip';
 import { env } from '@common/config/env';
 import { appLogger } from '@common/logger';
 import { withAuth } from '@common/middleware/auth-guard';
 import { sseEmitter } from '@common/sse/emitter';
+import { logSsePresence } from '@modules/observability/auth-events-service';
 import { Elysia, t } from 'elysia';
 
 const SSE_HEADERS: Record<string, string> = {
@@ -44,10 +46,26 @@ export const sseModule = withAuth(new Elysia({ prefix: '/api/companies/:companyI
 		appLogger.info('[SSE] Company connection: companyId=%s user=%s', params.companyId, user.email);
 		const stream = new ReadableStream({
 			start(controller) {
-				const conn = sseEmitter.addConnection(params.companyId, controller);
-				request.signal.addEventListener('abort', () => sseEmitter.removeConnection(conn), {
-					once: true,
+				const conn = sseEmitter.addConnection(params.companyId, controller, {
+					userId: user.id,
+					email: user.email,
 				});
+				// Presence trail (coalesced 5 min/user — reconnect storms stay quiet).
+				logSsePresence(user.id, 'sse_open', {
+					ipAddress: getAuditIp(request),
+					userAgent: request.headers.get('user-agent'),
+				});
+				request.signal.addEventListener(
+					'abort',
+					() => {
+						sseEmitter.removeConnection(conn);
+						logSsePresence(user.id, 'sse_close', {
+							ipAddress: getAuditIp(request),
+							userAgent: request.headers.get('user-agent'),
+						});
+					},
+					{ once: true },
+				);
 			},
 		});
 		return sseResponse(stream);
@@ -73,10 +91,25 @@ export const sseGlobalModule = withAuth(new Elysia({ prefix: '/api/sse' })).get(
 		appLogger.info('[SSE] Global connection: user=%s', user.email);
 		const stream = new ReadableStream({
 			start(controller) {
-				const conn = sseEmitter.addConnection('__global__', controller);
-				request.signal.addEventListener('abort', () => sseEmitter.removeConnection(conn), {
-					once: true,
+				const conn = sseEmitter.addConnection('__global__', controller, {
+					userId: user.id,
+					email: user.email,
 				});
+				logSsePresence(user.id, 'sse_open', {
+					ipAddress: getAuditIp(request),
+					userAgent: request.headers.get('user-agent'),
+				});
+				request.signal.addEventListener(
+					'abort',
+					() => {
+						sseEmitter.removeConnection(conn);
+						logSsePresence(user.id, 'sse_close', {
+							ipAddress: getAuditIp(request),
+							userAgent: request.headers.get('user-agent'),
+						});
+					},
+					{ once: true },
+				);
 			},
 		});
 		return sseResponse(stream);

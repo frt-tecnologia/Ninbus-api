@@ -19,6 +19,7 @@ import type { AuthEventType } from '@common/db/schema/observability';
 import { appLogger } from '@common/logger';
 import { and, desc, eq, gte, lt, lte, type SQL, sql } from 'drizzle-orm';
 import { LRUCache } from 'lru-cache';
+import { createMonthlyPartitionsAhead, dropMonthlyPartitionsBefore } from './partition-utils';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -157,57 +158,18 @@ export function __resetSseCoalescing(): void {
 }
 
 // ---------------------------------------------------------------------------
-// Partition maintenance (boot + hourly; PARTITIONS_AHEAD months ready)
+// Partition maintenance (delegates to the shared monthly-partition utils —
+// auth_events and device_connections share the same {table}_YYYYmMM scheme)
 // ---------------------------------------------------------------------------
 
-export const PARTITIONS_AHEAD = 2;
-
-/**
- * Ensure monthly partitions exist for the current month + PARTITIONS_AHEAD.
- * Idempotent (IF NOT EXISTS) — safe to call on every boot and every cycle.
- */
+/** Ensure auth_events monthly partitions exist (current + PARTITIONS_AHEAD). */
 export async function createAuthEventPartitions(): Promise<void> {
-	const now = new Date();
-	for (let i = 0; i <= PARTITIONS_AHEAD; i++) {
-		const month = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + i, 1));
-		const next = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + i + 1, 1));
-		const name = `auth_events_${month.getUTCFullYear()}m${String(month.getUTCMonth() + 1).padStart(2, '0')}`;
-		await db.execute(sql`
-			CREATE TABLE IF NOT EXISTS ${sql.identifier(name)}
-			PARTITION OF auth_events
-			FOR VALUES FROM (${month.toISOString()}) TO (${next.toISOString()})
-		`);
-	}
+	await createMonthlyPartitionsAhead('auth_events');
 }
 
-/**
- * Drop whole monthly partitions whose data is entirely older than the cutoff
- * (partition end <= cutoff). O(1) per partition, no table locks, no bloat.
- * Returns the list of dropped partition names.
- */
+/** Drop whole monthly partitions entirely older than the cutoff. O(1) each. */
 export async function dropAuthEventPartitionsBefore(cutoff: Date): Promise<string[]> {
-	const rows = await db.execute<{ relname: string }>(sql`
-		SELECT c.relname
-		FROM pg_class c
-		JOIN pg_partitioned_table pt ON pt.partrelid = c.oid
-		JOIN pg_inherits i ON i.inhparent = c.oid
-		JOIN pg_class p ON p.oid = i.inhrelid
-		WHERE c.relname = 'auth_events' AND p.relname LIKE 'auth_events_%'
-	`);
-	const dropped: string[] = [];
-	for (const { relname } of rows) {
-		// auth_events_YYYYmMM — parse the month, compare partition end vs cutoff.
-		const match = /auth_events_(\d{4})m(\d{2})$/.exec(relname);
-		if (!match) continue;
-		const year = Number(match[1]);
-		const monthIndex = Number(match[2]) - 1;
-		const partitionEnd = new Date(Date.UTC(year, monthIndex + 1, 1));
-		if (partitionEnd <= cutoff) {
-			await db.execute(sql`DROP TABLE IF EXISTS ${sql.identifier(relname)}`);
-			dropped.push(relname);
-		}
-	}
-	return dropped;
+	return dropMonthlyPartitionsBefore('auth_events', cutoff);
 }
 
 // ---------------------------------------------------------------------------

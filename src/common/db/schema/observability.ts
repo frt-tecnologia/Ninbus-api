@@ -126,10 +126,11 @@ export const activityLog = pgTable(
 );
 
 // ── device_connections (transition-event telemetry) ─────────────────────
-// NOTE: the live table is converted to monthly RANGE partitions on
-// occurred_at by the custom 0028 migration (composite PK (id, occurred_at)
-// is created THERE — Postgres forbids two PKs, so the swap can't be a
-// generated diff). The declared PK here stays `id` for query purposes only.
+// RANGE-partitioned monthly on occurred_at since 0029 — retention is a
+// O(1) DROP PARTITION (job keeps a batched-DELETE fallback for DBs not yet
+// migrated). The declared PK stays `id` for query purposes only: the real
+// PK is composite (id, occurred_at) — created by the custom migration
+// because Postgres forbids two PKs, so the swap can't be a generated diff.
 
 export const deviceConnections = pgTable(
 	'device_connections',

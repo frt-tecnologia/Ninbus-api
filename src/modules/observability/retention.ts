@@ -6,8 +6,8 @@
  * - `auth_events` (tier 2): monthly partitions older than the window are
  *   DROPped — O(1), no locks, no bloat. (Only when the table is partitioned;
  *   otherwise falls back to batched DELETE.)
- * - `device_connections`: batched DELETE (chunks avoid long table locks).
- *   Partitioned conversion is F7 — the fallback keeps compatibility.
+ * - `device_connections`: DROP PARTITION (0029) when partitioned — O(1),
+ *   no locks, no bloat. Batched DELETE fallback for non-migrated DBs.
  * - `activity_log` (tier 1, audit): DEFAULT ETERNAL (0). When > 0, rows are
  *   pruned batched — and the change itself was audited (settings.updated).
  */
@@ -20,30 +20,21 @@ import {
 	dropAuthEventPartitionsBefore,
 } from '@modules/observability/auth-events-service';
 import {
+	createMonthlyPartitionsAhead,
+	dropMonthlyPartitionsBefore,
+	isTablePartitioned,
+} from '@modules/observability/partition-utils';
+import {
 	ACTIVITY_LOG_RETENTION,
 	AUTH_EVENTS_RETENTION,
 	CONNECTIONS_RETENTION,
 } from '@modules/observability/settings';
-import { lt, sql } from 'drizzle-orm';
+import { lt } from 'drizzle-orm';
 
 const ONE_HOUR_MS = 3_600_000;
 const BATCH_SIZE = 10_000;
 
 let retentionTimer: ReturnType<typeof setInterval> | null = null;
-
-/** Whether a table is natively RANGE-partitioned (pg_partitioned_table). */
-async function isPartitioned(tableName: string): Promise<boolean> {
-	try {
-		const rows = (await db.execute(
-			sql`SELECT c.relname FROM pg_class c
-				JOIN pg_partitioned_table pt ON pt.partrelid = c.oid
-				WHERE c.relname = ${tableName}`,
-		)) as unknown as { relname: string }[];
-		return rows.length > 0;
-	} catch {
-		return false;
-	}
-}
 
 /**
  * Delete rows older than the retention window in bounded chunks.
@@ -89,7 +80,7 @@ async function runRetentionCycle(): Promise<void> {
 		const authEventsDays = await getEffectiveSetting(AUTH_EVENTS_RETENTION);
 		if (authEventsDays > 0) {
 			const cutoff = new Date(Date.now() - authEventsDays * 86_400_000);
-			if (await isPartitioned('auth_events')) {
+			if (await isTablePartitioned('auth_events')) {
 				const dropped = await dropAuthEventPartitionsBefore(cutoff);
 				if (dropped.length > 0) {
 					appLogger.info(
@@ -114,20 +105,35 @@ async function runRetentionCycle(): Promise<void> {
 			}
 		}
 
-		// device_connections — batched DELETE (partitioned DROP lands in F7).
+		// device_connections — DROP PARTITION when partitioned (0029), else
+		// the batched-DELETE fallback (compatibility with non-migrated DBs).
 		const connectionsDays = await getEffectiveSetting(CONNECTIONS_RETENTION);
 		if (connectionsDays > 0) {
-			const deleted = await pruneBatched(
-				deviceConnections,
-				deviceConnections.occurredAt,
-				connectionsDays,
-			);
-			if (deleted > 0) {
-				appLogger.info(
-					'[TELEMETRY] Retention: pruned %d device_connections rows older than %dd',
-					deleted,
+			const cutoff = new Date(Date.now() - connectionsDays * 86_400_000);
+			if (await isTablePartitioned('device_connections')) {
+				await createMonthlyPartitionsAhead('device_connections').catch(() => {});
+				const dropped = await dropMonthlyPartitionsBefore('device_connections', cutoff);
+				if (dropped.length > 0) {
+					appLogger.info(
+						'[TELEMETRY] Retention: dropped %d device_connections partition(s) older than %dd (%s)',
+						dropped.length,
+						connectionsDays,
+						dropped.join(', '),
+					);
+				}
+			} else {
+				const deleted = await pruneBatched(
+					deviceConnections,
+					deviceConnections.occurredAt,
 					connectionsDays,
 				);
+				if (deleted > 0) {
+					appLogger.info(
+						'[TELEMETRY] Retention: pruned %d device_connections rows older than %dd',
+						deleted,
+						connectionsDays,
+					);
+				}
 			}
 		}
 

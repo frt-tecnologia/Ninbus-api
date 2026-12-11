@@ -2,9 +2,12 @@ import {
 	bigserial,
 	index,
 	inet,
+	integer,
 	jsonb,
 	pgEnum,
 	pgTable,
+	primaryKey,
+	serial,
 	text,
 	timestamp,
 	uuid,
@@ -22,8 +25,14 @@ import { devices } from './devices';
  * ZERO writes per sync cycle. This keeps storage + write-CPU minimal at scale
  * while preserving full observability (when each session started/ended).
  *
- * Both tables are append-only. `activity_log` never expires (audit).
- * `device_connections` retention is a batched DELETE job (configurable, G-phase).
+ * Both tables are append-only. `activity_log` never expires by default
+ * (audit). `device_connections` retention is a batched DELETE job
+ * (configurable, G-phase) or monthly-partition DROP when partitioned (0028).
+ *
+ * TWO-TIER auth audit (0027): `activity_log` keeps domain mutations (rich,
+ * perpetual); `auth_events` keeps login/logout/SSE presence (ultra-thin,
+ * ~90d, monthly RANGE partitions with BRIN on occurred_at). User agents are
+ * dictionary-encoded in `user_agents` (4B FK vs 200-300B of text).
  */
 
 // ── Enums ───────────────────────────────────────────────────────────────
@@ -58,6 +67,11 @@ export const activityActionEnum = pgEnum('activity_action', [
 	'firmware.deleted',
 	'firmware.deploy_forced',
 	'firmware.artifact_downloaded',
+	'device.linked',
+	'user.registered',
+	'artifact.renamed',
+	'deployment.action_cancelled',
+	'settings.updated',
 ]);
 
 export const activityEntityEnum = pgEnum('activity_entity', [
@@ -70,9 +84,18 @@ export const activityEntityEnum = pgEnum('activity_entity', [
 	'member',
 	'designation',
 	'user',
+	'settings',
 ]);
 
 export const connectionEventEnum = pgEnum('connection_event', ['online', 'offline']);
+
+export const authEventEnum = pgEnum('auth_event', [
+	'login',
+	'logout',
+	'signup',
+	'sse_open',
+	'sse_close',
+]);
 
 // ── activity_log (append-only audit feed) ───────────────────────────────
 
@@ -103,6 +126,10 @@ export const activityLog = pgTable(
 );
 
 // ── device_connections (transition-event telemetry) ─────────────────────
+// NOTE: the live table is converted to monthly RANGE partitions on
+// occurred_at by the custom 0028 migration (composite PK (id, occurred_at)
+// is created THERE — Postgres forbids two PKs, so the swap can't be a
+// generated diff). The declared PK here stays `id` for query purposes only.
 
 export const deviceConnections = pgTable(
 	'device_connections',
@@ -130,11 +157,49 @@ export const deviceConnections = pgTable(
 	],
 );
 
+// ── auth_events (two-tier: login/logout/sse presence, monthly partitions) ─
+
+/** UA dictionary — 4B FK per event instead of the full UA string. */
+export const userAgents = pgTable('user_agents', {
+	id: serial('id').primaryKey(),
+	value: text('value').notNull().unique(),
+});
+
+/**
+ * Auth/presence event stream (tier 2). RANGE-partitioned monthly on
+ * occurred_at (0028) so retention is a O(1) DROP PARTITION. Insert via
+ * `logAuthEvent()` ONLY (fire-and-forget) — auth flows never await it.
+ */
+export const authEvents = pgTable(
+	'auth_events',
+	{
+		id: bigserial('id', { mode: 'number' }),
+		userId: text('user_id').references(() => user.id, { onDelete: 'set null' }),
+		event: authEventEnum('event').notNull(),
+		ipAddress: inet('ip_address'),
+		userAgentId: integer('user_agent_id').references(() => userAgents.id, {
+			onDelete: 'set null',
+		}),
+		occurredAt: timestamp('occurred_at', { withTimezone: true }).notNull().defaultNow(),
+	},
+	(table) => [
+		primaryKey({ columns: [table.id, table.occurredAt] }),
+		index('idx_auth_events_user_occurred').on(table.userId, table.occurredAt.desc()),
+		// Append-only + time-ordered = ideal BRIN case (~1% of a b-tree).
+		index('idx_auth_events_occurred_brin').using('brin', table.occurredAt),
+	],
+);
+
 export type ActivityLog = typeof activityLog.$inferSelect;
 export type NewActivityLog = typeof activityLog.$inferInsert;
 export type DeviceConnection = typeof deviceConnections.$inferSelect;
 export type NewDeviceConnection = typeof deviceConnections.$inferInsert;
 
+export type UserAgent = typeof userAgents.$inferSelect;
+export type AuthEventLog = typeof authEvents.$inferSelect;
+export type NewAuthEventLog = typeof authEvents.$inferInsert;
+
 export type ActivityAction = (typeof activityActionEnum.enumValues)[number];
 export type ActivityEntity = (typeof activityEntityEnum.enumValues)[number];
 export type ConnectionEvent = (typeof connectionEventEnum.enumValues)[number];
+export type AuthEventType = (typeof authEventEnum.enumValues)[number];

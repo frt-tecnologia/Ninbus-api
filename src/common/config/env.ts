@@ -291,6 +291,28 @@ const EnvSchema = Type.Object({
 				'activity_log is an audit log and is NEVER expired.',
 		}),
 	),
+	OBS_AUTH_EVENTS_RETENTION_DAYS: Type.Optional(
+		Type.Number({
+			minimum: 1,
+			default: 60,
+			description:
+				'Login/logout/SSE-presence event retention in days (auth_events, tier 2). ' +
+				'The table is monthly-partitioned; expired months are DROPped (O(1)) by ' +
+				'the hourly retention job. Runtime-editable by super admin (platform_settings ' +
+				'key obs_auth_events_retention_days) — this value is the bootstrap default only.',
+		}),
+	),
+	OBS_ACTIVITY_LOG_RETENTION_DAYS: Type.Optional(
+		Type.Number({
+			minimum: 0,
+			default: 0,
+			description:
+				'activity_log (audit tier 1) retention in days. 0 = NEVER expire (default — ' +
+				'audit log). When > 0, rows older than the window are batch-deleted by the ' +
+				'retention job. Runtime-editable by super admin (platform_settings key ' +
+				'obs_activity_log_retention_days) — this value is the bootstrap default only.',
+		}),
+	),
 });
 
 export type Env = Static<typeof EnvSchema>;
@@ -381,6 +403,12 @@ export function validateEnv(): Env {
 			: undefined,
 		OBS_CONNECTIONS_RETENTION_DAYS: process.env['OBS_CONNECTIONS_RETENTION_DAYS']
 			? Number(process.env['OBS_CONNECTIONS_RETENTION_DAYS'])
+			: undefined,
+		OBS_AUTH_EVENTS_RETENTION_DAYS: process.env['OBS_AUTH_EVENTS_RETENTION_DAYS']
+			? Number(process.env['OBS_AUTH_EVENTS_RETENTION_DAYS'])
+			: undefined,
+		OBS_ACTIVITY_LOG_RETENTION_DAYS: process.env['OBS_ACTIVITY_LOG_RETENTION_DAYS']
+			? Number(process.env['OBS_ACTIVITY_LOG_RETENTION_DAYS'])
 			: undefined,
 	};
 

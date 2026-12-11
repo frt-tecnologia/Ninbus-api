@@ -29,6 +29,7 @@ import { firmwareAdminRoutes } from '@modules/firmware/routes';
 import { firmwareStatusRoutes } from '@modules/firmware/status-routes';
 import { healthModule } from '@modules/health';
 import { observabilityModule } from '@modules/observability';
+import { createAuthEventPartitions } from '@modules/observability/auth-events-service';
 import { startTelemetryRetention } from '@modules/observability/retention';
 import { postsModule } from '@modules/posts';
 import { sseGlobalModule, sseModule } from '@modules/sse';
@@ -200,6 +201,10 @@ export const createApp = () => {
 
 	// Start hawkBit background sync worker
 	DeviceSyncEngine.startBackgroundSync();
+
+	// Ensure auth_events monthly partitions exist (current + 2 ahead) so
+	// inserts never fail on month rollover. Best-effort — never blocks boot.
+	void createAuthEventPartitions().catch(() => {});
 
 	// Start telemetry retention worker (hourly prune of old device_connections)
 	startTelemetryRetention();

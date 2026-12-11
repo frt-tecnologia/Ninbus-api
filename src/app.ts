@@ -30,6 +30,7 @@ import { firmwareAdminRoutes } from '@modules/firmware/routes';
 import { firmwareStatusRoutes } from '@modules/firmware/status-routes';
 import { healthModule } from '@modules/health';
 import { observabilityModule } from '@modules/observability';
+import { authEventsRoutes } from '@modules/observability/auth-events-routes';
 import { createAuthEventPartitions } from '@modules/observability/auth-events-service';
 import { startTelemetryRetention } from '@modules/observability/retention';
 import { postsModule } from '@modules/posts';
@@ -170,6 +171,7 @@ export const createApp = () => {
 		.use(adminPollingModule)
 		.use(adminObservabilitySettingsModule)
 		.use(observabilityModule)
+		.use(authEventsRoutes)
 		.use(companiesModule)
 		.use(companyMemberRoutes)
 		.use(designationRoutes)

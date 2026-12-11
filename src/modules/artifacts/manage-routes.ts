@@ -1,3 +1,4 @@
+import { getAuditIp } from '@common/audit/ip';
 import { HawkbitApiError } from '@common/hawkbit/http';
 import { appLogger } from '@common/logger';
 import { withAuth } from '@common/middleware/auth-guard';
@@ -229,12 +230,30 @@ export const artifactManageRoutes = withAuth(
 	// PATCH /:artifactId — Partially update editable metadata (name and/or description)
 	.patch(
 		'/:artifactId',
-		async ({ params, body, set }) => {
+		async ({ params, body, user, request, set }) => {
 			try {
-				const artifact = await service.patchArtifact(params.companyId, Number(params.artifactId), {
-					name: body.name,
-					description: body.description,
-				});
+				const { artifact, previousName } = await service.patchArtifact(
+					params.companyId,
+					Number(params.artifactId),
+					{
+						name: body.name,
+						description: body.description,
+					},
+				);
+				// Audit: release rename {from,to} — releases are auditable (plan F4).
+				if (body.name !== undefined && previousName !== null && previousName !== artifact.name) {
+					await logActivity({
+						actorUserId: user.id,
+						actorEmail: user.email,
+						companyId: params.companyId,
+						action: 'artifact.renamed',
+						entityType: 'artifact',
+						entityId: String(artifact.id ?? params.artifactId),
+						entityLabel: artifact.name,
+						metadata: { from: previousName, to: artifact.name },
+						ipAddress: getAuditIp(request) ?? undefined,
+					});
+				}
 				return { data: artifact };
 			} catch (error) {
 				if (error instanceof ArtifactNotFoundError) {

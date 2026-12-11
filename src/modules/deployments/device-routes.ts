@@ -1,6 +1,7 @@
 /**
  * Deployment detail routes — statistics, targets, action management, status trail.
  */
+import { getAuditIp } from '@common/audit/ip';
 import { hawkbitConfig } from '@common/config/hawkbit';
 import { hawkbitTargets } from '@common/hawkbit/client';
 import { appLogger } from '@common/logger';
@@ -18,6 +19,7 @@ import {
 	TargetStatusesResponseSchema,
 	TargetStatusTrailResponseSchema,
 } from '@modules/deployments/schemas';
+import { logActivity } from '@modules/observability/activity-service';
 import { Elysia, t } from 'elysia';
 import { classifyDeploymentError } from './errors';
 import { isTargetOwnedByCompany } from './helpers';
@@ -229,7 +231,7 @@ export const deploymentDeviceRoutes = withAuth(
 	// DELETE /:deploymentId/targets/:targetId/actions/:actionId — Cancel action
 	.delete(
 		'/:deploymentId/targets/:targetId/actions/:actionId',
-		async ({ params, set }) => {
+		async ({ params, user, request, set }) => {
 			try {
 				const dsId = Number(params.deploymentId);
 				const actionId = Number(params.actionId);
@@ -256,6 +258,19 @@ export const deploymentDeviceRoutes = withAuth(
 
 				const { protectTargetStatuses } = await import('@modules/devices/sync-helpers');
 				protectTargetStatuses([params.targetId], 'in_sync');
+
+				// Audit: in-field deployment action cancelled — on SUCCESS only (F4).
+				await logActivity({
+					actorUserId: user.id,
+					actorEmail: user.email,
+					companyId: params.companyId,
+					action: 'deployment.action_cancelled',
+					entityType: 'deployment',
+					entityId: String(dsId),
+					entityLabel: params.targetId,
+					metadata: { targetId: params.targetId, actionId },
+					ipAddress: getAuditIp(request) ?? undefined,
+				});
 
 				return { message: 'Action cancelled successfully' };
 			} catch {

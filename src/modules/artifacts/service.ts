@@ -287,13 +287,23 @@ export async function updateArtifact(
  *
  * PATCH semantics: only provided fields change. `description` of null/"" clears.
  */
+/**
+ * Update artifact metadata (name and/or description). Returns the enriched
+ * artifact plus the PREVIOUS name — artifact.renamed needs {from,to}.
+ */
 export async function patchArtifact(
 	companyId: string,
 	smId: number,
 	updates: { name?: string; description?: string },
-): Promise<EnrichedSoftwareModule> {
+): Promise<{ artifact: EnrichedSoftwareModule; previousName: string | null }> {
 	await requireOwnership(companyId, smId);
 	requireHawkbit();
+
+	// Snapshot the previous name BEFORE updating — artifact.renamed needs {from,to}.
+	const [before] = await db
+		.select({ name: artifacts.name })
+		.from(artifacts)
+		.where(eq(artifacts.hawkbitSmId, smId));
 
 	const set: Record<string, unknown> = { updatedAt: new Date() };
 	if (updates.name !== undefined) set.name = updates.name;
@@ -301,7 +311,8 @@ export async function patchArtifact(
 		set.description = updates.description === '' ? null : updates.description;
 	}
 	await db.update(artifacts).set(set).where(eq(artifacts.hawkbitSmId, smId));
-	return getEnrichedArtifact(companyId, smId);
+	const artifact = await getEnrichedArtifact(companyId, smId);
+	return { artifact, previousName: before?.name ?? null };
 }
 
 /** Get download URL — verify ownership first. */

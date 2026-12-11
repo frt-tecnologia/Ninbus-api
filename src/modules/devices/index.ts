@@ -1,3 +1,4 @@
+import { getAuditIp } from '@common/audit/ip';
 import { withAuth } from '@common/middleware/auth-guard';
 import {
 	DeviceCreateResponseSchema,
@@ -12,6 +13,7 @@ import {
 	registerDeviceSchema,
 	updateDeviceSchema,
 } from '@modules/devices/schemas';
+import { logActivity } from '@modules/observability/activity-service';
 import { Elysia, t } from 'elysia';
 import { loadDevice } from './auth';
 import * as service from './service';
@@ -71,7 +73,7 @@ export const devicesModule = withAuth(new Elysia({ prefix: '/api/companies/:comp
 	// POST / — Claim device for this company
 	.post(
 		'/',
-		async ({ params, body, user, set }) => {
+		async ({ params, body, user, request, set }) => {
 			const result = await service.registerDevice({
 				companyId: params.companyId,
 				name: body.name || body.serialNumber,
@@ -93,6 +95,21 @@ export const devicesModule = withAuth(new Elysia({ prefix: '/api/companies/:comp
 				}
 			}
 			set.status = 201;
+
+			// Audit: device joined the company — change of ownership (plan F4).
+			if (result.device) {
+				await logActivity({
+					actorUserId: user.id,
+					actorEmail: user.email,
+					companyId: params.companyId,
+					action: 'device.claimed',
+					entityType: 'device',
+					entityId: result.device.id,
+					entityLabel: result.device.name,
+					metadata: { serialNumber: result.device.serialNumber },
+					ipAddress: getAuditIp(request) ?? undefined,
+				});
+			}
 
 			// SSE: notify connected clients that device was claimed
 			try {
@@ -160,11 +177,26 @@ export const devicesModule = withAuth(new Elysia({ prefix: '/api/companies/:comp
 	// PUT /:deviceId — Update device
 	.put(
 		'/:deviceId',
-		async ({ params, body, set }) => {
-			const device = await service.updateDevice(params.deviceId, params.companyId, body);
-			if (!device) {
+		async ({ params, body, user, request, set }) => {
+			const result = await service.updateDevice(params.deviceId, params.companyId, body);
+			if (!result) {
 				set.status = 404;
 				return { error: 'Not Found', message: 'Device not found' };
+			}
+			const { device, previousName } = result;
+			// Audit: identification change {from,to} — only when the name really changed.
+			if (body.name !== undefined && previousName !== null && previousName !== device.name) {
+				await logActivity({
+					actorUserId: user.id,
+					actorEmail: user.email,
+					companyId: params.companyId,
+					action: 'device.renamed',
+					entityType: 'device',
+					entityId: device.id,
+					entityLabel: device.name,
+					metadata: { from: previousName, to: device.name },
+					ipAddress: getAuditIp(request) ?? undefined,
+				});
 			}
 			return { message: 'Device updated successfully', data: device };
 		},
@@ -189,11 +221,26 @@ export const devicesModule = withAuth(new Elysia({ prefix: '/api/companies/:comp
 	// PATCH /:deviceId — Partial update of editable metadata (name + description)
 	.patch(
 		'/:deviceId',
-		async ({ params, body, set }) => {
-			const device = await service.updateDevice(params.deviceId, params.companyId, body);
-			if (!device) {
+		async ({ params, body, user, request, set }) => {
+			const result = await service.updateDevice(params.deviceId, params.companyId, body);
+			if (!result) {
 				set.status = 404;
 				return { error: 'Not Found', message: 'Device not found' };
+			}
+			const { device, previousName } = result;
+			// Audit: identification change {from,to} — only when the name really changed.
+			if (body.name !== undefined && previousName !== null && previousName !== device.name) {
+				await logActivity({
+					actorUserId: user.id,
+					actorEmail: user.email,
+					companyId: params.companyId,
+					action: 'device.renamed',
+					entityType: 'device',
+					entityId: device.id,
+					entityLabel: device.name,
+					metadata: { from: previousName, to: device.name },
+					ipAddress: getAuditIp(request) ?? undefined,
+				});
 			}
 			return { message: 'Device updated successfully', data: device };
 		},
@@ -222,13 +269,26 @@ export const devicesModule = withAuth(new Elysia({ prefix: '/api/companies/:comp
 	// DELETE /:deviceId — Remove device
 	.delete(
 		'/:deviceId',
-		async ({ params, set }) => {
+		async ({ params, user, request, set }) => {
 			const result = await loadDevice(params.deviceId, params.companyId);
 			if ('status' in result) {
 				set.status = result.status;
 				return result.body;
 			}
 			await service.deleteDevice(params.deviceId, params.companyId);
+
+			// Audit: device left the company — undoes the claim (plan F4).
+			await logActivity({
+				actorUserId: user.id,
+				actorEmail: user.email,
+				companyId: params.companyId,
+				action: 'device.unclaimed',
+				entityType: 'device',
+				entityId: params.deviceId,
+				entityLabel: result.device.name,
+				metadata: { serialNumber: result.device.serialNumber },
+				ipAddress: getAuditIp(request) ?? undefined,
+			});
 
 			// SSE: notify connected clients that device was unclaimed
 			try {
@@ -264,7 +324,7 @@ export const devicesModule = withAuth(new Elysia({ prefix: '/api/companies/:comp
 	// PUT /:deviceId/link — Link pending device to hawkBit (admin provides deviceKey)
 	.put(
 		'/:deviceId/link',
-		async ({ params, body, set }) => {
+		async ({ params, body, user, request, set }) => {
 			const result = await service.linkDevice(params.deviceId, params.companyId, body.deviceKey);
 			if (!result.success) {
 				if (result.error === 'Device not found') {
@@ -274,6 +334,18 @@ export const devicesModule = withAuth(new Elysia({ prefix: '/api/companies/:comp
 				set.status = 409;
 				return { error: 'Conflict', message: result.error };
 			}
+			// Audit: manual hawkBit link — communication infrastructure (plan F4).
+			await logActivity({
+				actorUserId: user.id,
+				actorEmail: user.email,
+				companyId: params.companyId,
+				action: 'device.linked',
+				entityType: 'device',
+				entityId: params.deviceId,
+				entityLabel: result.device?.name,
+				metadata: { hawkbitTargetId: result.device?.hawkbitTargetId },
+				ipAddress: getAuditIp(request) ?? undefined,
+			});
 			return { message: 'Device linked to hawkBit successfully', data: result.device };
 		},
 		{

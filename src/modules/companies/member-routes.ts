@@ -65,16 +65,21 @@ export const companyMemberRoutes = withAuth(
 			});
 
 			set.status = 201;
-			await logActivity({
-				actorUserId: user.id,
-				actorEmail: user.email,
-				companyId: params.companyId,
-				action: 'member.added',
-				entityType: 'member',
-				entityId: body.email,
-				entityLabel: body.email,
-				metadata: { role: body.role, granted: result.granted, pending: result.pending },
-			});
+			// Audit: granted NOW = member.added; deferred = designation.created
+			// (logged inside designateMember — the single point both call sites
+			// share). One mutation, ONE log row — no duplication.
+			if (result.granted) {
+				await logActivity({
+					actorUserId: user.id,
+					actorEmail: user.email,
+					companyId: params.companyId,
+					action: 'member.added',
+					entityType: 'member',
+					entityId: body.email,
+					entityLabel: body.email,
+					metadata: { role: body.role },
+				});
+			}
 			return {
 				message: result.granted
 					? 'Member added successfully'

@@ -45,7 +45,14 @@ export async function updateDevice(
 	deviceId: string,
 	companyId: string,
 	data: { name?: string; serialNumber?: string; description?: string | null },
-) {
+): Promise<{ device: typeof devices.$inferSelect; previousName: string | null } | undefined> {
+	// Snapshot the previous name BEFORE updating — device.renamed needs {from,to}.
+	const [before] = await db
+		.select({ name: devices.name })
+		.from(devices)
+		.where(and(eq(devices.id, deviceId), eq(devices.companyId, companyId)));
+	if (!before) return undefined;
+
 	const { description, ...rest } = data;
 	const patch: Record<string, unknown> = { ...rest, updatedAt: new Date() };
 	// PATCH semantics: null or empty string clears the description (stays NULL).
@@ -63,7 +70,7 @@ export async function updateDevice(
 		await syncDeviceNameToHawkbit(device.hawkbitTargetId, data.name);
 	}
 
-	return device;
+	return device ? { device, previousName: before.name } : undefined;
 }
 
 /**

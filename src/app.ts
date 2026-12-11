@@ -3,6 +3,7 @@ import { HawkbitApiError } from '@common/hawkbit/client';
 import { cors } from '@elysiajs/cors';
 import { swagger } from '@elysiajs/swagger';
 import { adminModule } from '@modules/admin';
+import { adminObservabilitySettingsModule } from '@modules/admin/observability-settings-routes';
 import { adminPollingModule } from '@modules/admin/polling-routes';
 import { adminRbacModule } from '@modules/admin/rbac-routes';
 import { adminTimelineModule } from '@modules/admin/timeline-routes';
@@ -167,6 +168,7 @@ export const createApp = () => {
 		.use(adminRbacModule)
 		.use(adminTimelineModule)
 		.use(adminPollingModule)
+		.use(adminObservabilitySettingsModule)
 		.use(observabilityModule)
 		.use(companiesModule)
 		.use(companyMemberRoutes)

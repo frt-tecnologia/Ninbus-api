@@ -16,6 +16,7 @@ import { ConnectionHistorySection } from '@/components/arc-app/connection-histor
 import { Guard, PageHead } from '@/components/arc-app/page-head';
 import { PollingMenu } from '@/components/arc-app/polling-menu';
 import { Collection, inPeriod, Panel, type Period, stamp } from '@/components/arc-app/primitives';
+import { RetentionSettingsMenu } from '@/components/arc-app/retention-settings-menu';
 import { companyService, deviceService, observabilityService } from '@/lib/api';
 import { qk } from '@/lib/cache/keys';
 import { useQuery } from '@/lib/cache/use-query';
@@ -94,6 +95,7 @@ export default function AuditPage() {
 			/>
 			<Guard loading={activity.loading} error={activity.error} onRetry={activity.refetch}>
 				<PollingMenu />
+				<RetentionSettingsMenu />
 				<Panel
 					title="Atividade por dia"
 					description="Selecione um dia para filtrar o histórico abaixo"

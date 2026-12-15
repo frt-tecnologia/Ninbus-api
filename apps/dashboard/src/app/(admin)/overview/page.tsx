@@ -15,6 +15,7 @@ import { Guard, PageHead } from '@/components/arc-app/page-head';
 import { PeriodPills } from '@/components/arc-app/period-controls';
 import { type AnyRow, Button, Collection, Panel, Status } from '@/components/arc-app/primitives';
 import { useOverview } from '@/hooks/use-overview';
+import { auditEventTitle } from '@/lib/audit-labels';
 
 const DEPLOY_LABEL: Record<string, string> = {
 	pending: 'Pendente',
@@ -316,7 +317,7 @@ export default function OverviewPage() {
 												id: String(e.id),
 												at: e.createdAt,
 												actor: e.actorEmail ?? undefined,
-												title: `${e.action}${e.entityLabel ? ` · ${e.entityLabel}` : ''}`,
+												title: auditEventTitle(e),
 												meta: e.entityType,
 											}))}
 											now={Date.now()}

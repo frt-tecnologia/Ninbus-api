@@ -23,6 +23,7 @@ import {
 	observabilityService,
 } from '@/lib/api';
 import type { ActivityLogEntry } from '@/lib/api/observability';
+import { auditEventTitle } from '@/lib/audit-labels';
 import type {
 	Company,
 	Device,
@@ -353,7 +354,7 @@ export function UserDetails({ user }: { user: User }) {
 		(e: ActivityLogEntry) => ({
 			id: String(e.id),
 			at: e.createdAt,
-			title: `${e.action}${e.entityLabel ? ` · ${e.entityLabel}` : ''}`,
+			title: auditEventTitle(e),
 			meta: e.entityType,
 		}),
 	);

@@ -18,6 +18,7 @@ import { PollingMenu } from '@/components/arc-app/polling-menu';
 import { Collection, inPeriod, Panel, type Period, stamp } from '@/components/arc-app/primitives';
 import { RetentionSettingsMenu } from '@/components/arc-app/retention-settings-menu';
 import { companyService, deviceService, observabilityService } from '@/lib/api';
+import { auditActionLabel, describeAuditEvent } from '@/lib/audit-labels';
 import { qk } from '@/lib/cache/keys';
 import { useQuery } from '@/lib/cache/use-query';
 
@@ -134,9 +135,10 @@ export default function AuditPage() {
 								{
 									id: 'action',
 									label: 'Tipo de atividade',
-									options: [...new Set(events.map((e) => e.action).filter(Boolean))].map((a) =>
-										String(a),
-									),
+									options: [...new Set(events.map((e) => e.action).filter(Boolean))].map((a) => ({
+										value: String(a),
+										label: auditActionLabel(String(a)),
+									})),
 								},
 							]}
 							columns={[
@@ -144,12 +146,18 @@ export default function AuditPage() {
 								{
 									key: 'action',
 									label: 'O que',
-									render: (_, r) => (
-										<span>
-											{r.action}
-											<span className={s.cellSub}>{r.entityLabel ?? r.entityType}</span>
-										</span>
-									),
+									render: (_, r) => {
+										const { title, detail } = describeAuditEvent(r);
+										const sub = [r.entityLabel ?? r.entityType, detail ?? undefined]
+											.filter(Boolean)
+											.join(' · ');
+										return (
+											<span>
+												{title}
+												<span className={s.cellSub}>{sub}</span>
+											</span>
+										);
+									},
 								},
 								{ key: 'company', label: 'Empresa' },
 								{ key: 'createdAt', label: 'Quando', render: (v) => stamp(String(v)) },

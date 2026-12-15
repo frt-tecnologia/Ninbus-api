@@ -42,6 +42,7 @@ import {
 	observabilityService,
 	rolePolicyService,
 } from '@/lib/api';
+import { auditEventTitle } from '@/lib/audit-labels';
 import { qk } from '@/lib/cache/keys';
 import { useQuery } from '@/lib/cache/use-query';
 import { notifyDataChanged } from '@/lib/data-events';
@@ -270,7 +271,7 @@ function toEvents(
 		id: String(e.id),
 		at: e.createdAt,
 		actor: e.actorEmail ?? undefined,
-		title: `${e.action}${e.entityLabel ? ` · ${e.entityLabel}` : ''}`,
+		title: auditEventTitle(e),
 		meta: e.entityType,
 	}));
 }

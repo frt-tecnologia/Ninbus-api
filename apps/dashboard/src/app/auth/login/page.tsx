@@ -111,7 +111,7 @@ function LoginForm() {
 				</form>
 
 				<p className={s.authLinks}>
-					<Link href={ROUTES.resetPassword} className={s.link}>
+					<Link href={ROUTES.forgotPassword} className={s.link}>
 						Esqueci minha senha
 					</Link>
 				</p>

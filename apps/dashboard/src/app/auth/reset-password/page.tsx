@@ -99,6 +99,23 @@ function ResetForm() {
 		}
 	}
 
+	// Sem token não há o que redefinir — a porta de entrada é a tela de e-mail
+	// (esqueci a senha), não este formulário.
+	if (!token) {
+		return (
+			<ResetShell>
+				<div role="status" aria-live="polite" aria-atomic="true">
+					<Alert tone="warning" title="Link de redefinição ausente ou inválido.">
+						Use “Esqueci minha senha” para receber um novo link por e-mail.
+					</Alert>
+				</div>
+				<Link href={ROUTES.forgotPassword} className={s.link}>
+					Solicitar novo link
+				</Link>
+			</ResetShell>
+		);
+	}
+
 	if (done) {
 		return (
 			<ResetShell>

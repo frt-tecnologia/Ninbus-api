@@ -45,6 +45,21 @@ apenas lint + testes.
 `git revert` do commit e push — o diff detecta a área e reimplanta só o afetado.
 Estado completo na mão: dispatch com `escopo=full`.
 
+## Teste local
+
+`scripts/simulate-deploy.sh <escopo>` extrai o script de deploy direto do `ci.yml` e o roda contra o Docker Compose local — sempre testa o código real, nunca uma cópia. Pré-requisitos: stack de pé e terminal bash.
+
+| Comando | O que valida |
+|---|---|
+| `bash scripts/simulate-deploy.sh dashboard` | Escopo seletivo: dashboard recria, hawkBit mantém o ID |
+| `bash scripts/simulate-deploy.sh auto` | Detecção por diff contra `.deployed-sha` (plante um SHA antigo no arquivo para escolher o diff) |
+| `bash scripts/simulate-deploy.sh none` | Caminho sem deploy: nenhum container alterado |
+| `bash scripts/simulate-deploy.sh full` | Teardown clássico — derruba tudo localmente, usar com cuidado |
+
+Saída esperada: linha `── escopo: <escopo>` seguida do `docker compose ps`; IDs de hawkBit/api impressos antes e depois devem coincidir em escopos seletivos. A detecção pura (sem executar nada) pode ser testada com `git diff --name-only A..B` alimentando a mesma função `classify` do workflow.
+
+O que só roda em produção: botão `workflow_dispatch`, SG/SSH do runner e `git fetch` no server.
+
 ## Limitações conhecidas
 
 - `.env` do server não entra no diff (fora do git) → mudanças de configuração

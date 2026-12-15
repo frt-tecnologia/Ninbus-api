@@ -339,7 +339,10 @@ describe('Devices Module', () => {
 				.select()
 				.from(activityLog)
 				.where(
-					and(eq(activityLog.entityId, deviceId), eq(activityLog.action, 'device.category_changed')),
+					and(
+						eq(activityLog.entityId, deviceId),
+						eq(activityLog.action, 'device.category_changed'),
+					),
 				)
 				.orderBy(desc(activityLog.id));
 			expect(rows).toHaveLength(2); // initial assignment + this removal
@@ -365,7 +368,10 @@ describe('Devices Module', () => {
 				.select({ id: activityLog.id })
 				.from(activityLog)
 				.where(
-					and(eq(activityLog.entityId, deviceId), eq(activityLog.action, 'device.category_changed')),
+					and(
+						eq(activityLog.entityId, deviceId),
+						eq(activityLog.action, 'device.category_changed'),
+					),
 				);
 			expect(rows).toHaveLength(2); // unchanged — no-op is not a mutation (N1)
 		});

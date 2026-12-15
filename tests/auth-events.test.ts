@@ -10,15 +10,15 @@
  * device tests use the local-DB claim path which works without hawkBit).
  */
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
+import { and, eq, sql } from 'drizzle-orm';
 import { createApp } from '../src/app';
 import { db } from '../src/common/db';
 import { companies, devices, pendingCompanyMembers } from '../src/common/db/schema';
+import { clearSettingCache } from '../src/common/settings/runtime-settings';
+import { __resetSettingsAttempts } from '../src/modules/admin/observability-settings-routes';
 import { __resetSseCoalescing } from '../src/modules/observability/auth-events-service';
 import { dropMonthlyPartitionsBefore } from '../src/modules/observability/partition-utils';
-import { __resetSettingsAttempts } from '../src/modules/admin/observability-settings-routes';
-import { clearSettingCache } from '../src/common/settings/runtime-settings';
 import { cleanAll } from './test-helpers';
-import { and, eq, sql } from 'drizzle-orm';
 
 const SUPER_ADMIN_EMAIL = 'admin-test@ninbus.com.br';
 const PASSWORD = 'TestPassword123!';
@@ -65,9 +65,9 @@ async function waitForAuthEvents(
 }
 
 async function currentUserId(email: string): Promise<string> {
-	const rows = (await db.execute(
-		sql`SELECT id FROM "user" WHERE email = ${email}`,
-	)) as unknown as { id: string }[];
+	const rows = (await db.execute(sql`SELECT id FROM "user" WHERE email = ${email}`)) as unknown as {
+		id: string;
+	}[];
 	return rows[0]!.id;
 }
 
@@ -132,7 +132,11 @@ describe('Two-tier audit: auth events (tier 2)', () => {
 			sql`SELECT actor_user_id, company_id, action FROM activity_log
 				WHERE action = 'user.registered' AND actor_user_id = ${userId}`,
 		);
-		const typed = row as unknown as { actor_user_id: string; company_id: string | null; action: string };
+		const typed = row as unknown as {
+			actor_user_id: string;
+			company_id: string | null;
+			action: string;
+		};
 		expect(typed?.action).toBe('user.registered');
 		expect(typed?.company_id).toBeNull(); // platform-level
 	});
@@ -330,9 +334,9 @@ describe('Retention settings endpoint (plan F2 checkpoint)', () => {
 		const getBody = (await getRes.json()) as {
 			data: { key: string; effective: number; source: string }[];
 		};
-		expect(
-			getBody.data.find((s) => s.key === 'obs_auth_events_retention_days')?.effective,
-		).toBe(45);
+		expect(getBody.data.find((s) => s.key === 'obs_auth_events_retention_days')?.effective).toBe(
+			45,
+		);
 	});
 
 	it('rejects 400 on out-of-range values (server-side validation)', async () => {
@@ -416,19 +420,19 @@ describe('Partition retention (plan F1/F7 checkpoints)', () => {
 		const name = `auth_events_test_${now.getUTCFullYear()}m01`;
 		// Create an old partition of auth_events via raw SQL (2020m01 — fully expired)
 		const oldName = 'auth_events_2020m01';
-		await db.execute(
-			sql`CREATE TABLE IF NOT EXISTS ${sql.identifier(oldName)}
+		await db
+			.execute(
+				sql`CREATE TABLE IF NOT EXISTS ${sql.identifier(oldName)}
 				PARTITION OF auth_events
 				FOR VALUES FROM ('2020-01-01') TO ('2020-02-01')`,
-		).catch(() => {}); // may conflict with existing bounds — ignore
+			)
+			.catch(() => {}); // may conflict with existing bounds — ignore
 		const dropped = await dropMonthlyPartitionsBefore('auth_events', new Date('2021-01-01'));
 		expect(dropped).toContain(oldName);
 		expect(dropped).not.toContain(name);
 		// The current-month partition still exists
 		const current = `auth_events_${now.getUTCFullYear()}m${String(now.getUTCMonth() + 1).padStart(2, '0')}`;
-		const [exists] = await db.execute(
-			sql`SELECT 1 FROM pg_class WHERE relname = ${current}`,
-		);
+		const [exists] = await db.execute(sql`SELECT 1 FROM pg_class WHERE relname = ${current}`);
 		expect(exists).toBeDefined();
 	});
 });

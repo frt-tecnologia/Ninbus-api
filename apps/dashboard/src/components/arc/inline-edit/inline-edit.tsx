@@ -495,9 +495,9 @@ export function InlineEdit({
 								aria-hidden="true"
 							/>
 							<span>
-								{`Couldn’t save “${failed}”, so the last saved ${noun} is back.`}{' '}
+								{`Não foi possível salvar “${failed}” — ${noun} voltou ao último valor salvo.`}{' '}
 								<button type="button" className={styles.retry} onClick={retry}>
-									Try again
+									Tentar novamente
 								</button>
 							</span>
 						</>

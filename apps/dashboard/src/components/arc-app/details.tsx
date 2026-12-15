@@ -147,8 +147,11 @@ export function DeviceDetails({
 	const deviceDeployments = deployments.filter((d) => d.targetIds?.includes(device.id));
 
 	async function saveName(v: string) {
-		if (!device.companyId) throw new Error('Dispositivo sem empresa.');
-		await deviceService.update(device.companyId, device.id, { name: v.trim() });
+		if (device.companyId) {
+			await deviceService.update(device.companyId, device.id, { name: v.trim() });
+		} else {
+			await deviceService.updateUnclaimed(device.id, { name: v.trim() });
+		}
 		emitDataChanged();
 	}
 

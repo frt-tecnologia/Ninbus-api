@@ -3,10 +3,13 @@
  *
  * - POST /provision     → super admin only
  * - GET /unclaimed      → super admin only
+ * - PUT /unclaimed/:deviceId → super admin only (rename)
  * - POST /sync          → super admin only
  * - GET /search         → super admin only
  * - DELETE /deprovision → super admin only
- */ import { hawkbitConfig } from '@common/config/hawkbit';
+ */
+import { getAuditIp } from '@common/audit/ip';
+import { hawkbitConfig } from '@common/config/hawkbit';
 import { db } from '@common/db';
 import { devices } from '@common/db/schema';
 import { hawkbitTargets } from '@common/hawkbit/client';
@@ -16,14 +19,17 @@ import { normalizeSerial } from '@common/utils/serial-number';
 import {
 	DeviceCreateResponseSchema,
 	DeviceListResponseSchema,
+	DeviceUpdateResponseSchema,
 	ErrorResponseSchema,
 	GenericActionResponseSchema,
 	provisionDeviceSchema,
+	renameUnclaimedDeviceSchema,
 } from '@modules/devices/schemas';
 import { logActivity } from '@modules/observability/activity-service';
 import { eq, or, sql } from 'drizzle-orm';
 import { Elysia, t } from 'elysia';
 import { listUnclaimedDevices, provisionDevice } from './provisioning';
+import { updateUnclaimedDevice } from './service';
 import { DeviceSyncEngine } from './sync';
 
 export const provisioningRoutes = withAuth(new Elysia({ prefix: '/api/devices' }))
@@ -95,6 +101,50 @@ export const provisioningRoutes = withAuth(new Elysia({ prefix: '/api/devices' }
 			response: {
 				200: DeviceListResponseSchema,
 				403: ErrorResponseSchema,
+			},
+		},
+	)
+
+	.put(
+		'/unclaimed/:deviceId',
+		async ({ params, body, user, request, set }) => {
+			const result = await updateUnclaimedDevice(params.deviceId, { name: body.name });
+			if (!result) {
+				set.status = 404;
+				return { error: 'Not Found', message: 'Unclaimed device not found' };
+			}
+			const { device, previousName } = result;
+			if (previousName !== null && previousName !== device.name) {
+				await logActivity({
+					actorUserId: user.id,
+					actorEmail: user.email,
+					companyId: null,
+					action: 'device.renamed',
+					entityType: 'device',
+					entityId: device.id,
+					entityLabel: device.name,
+					metadata: { from: previousName, to: device.name },
+					ipAddress: getAuditIp(request) ?? undefined,
+				});
+			}
+			return { message: 'Device updated successfully', data: device };
+		},
+		{
+			auth: true,
+			superAdmin: true,
+			params: t.Object({ deviceId: t.String({ format: 'uuid' }) }),
+			body: renameUnclaimedDeviceSchema,
+			detail: {
+				tags: ['Provisioning'],
+				security: [{ cookieAuth: [] }, { bearerAuth: [] }],
+				summary: 'Rename unclaimed device (super admin only)',
+				description:
+					'Renames a device not yet claimed by any company. Mirrors the company-scoped rename: audit device.renamed {from,to} + best-effort hawkBit name sync.',
+			},
+			response: {
+				200: DeviceUpdateResponseSchema,
+				403: ErrorResponseSchema,
+				404: ErrorResponseSchema,
 			},
 		},
 	)

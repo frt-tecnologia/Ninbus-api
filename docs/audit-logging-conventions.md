@@ -29,10 +29,13 @@
    high-frequency noise, already-captured elsewhere). Full framework in the
    plan §1.
 5. **Snapshots** — `actorEmail` + `entityLabel` always (they survive deletions);
-   entity content NEVER goes into metadata. `{from,to}` only for renames.
-6. **Metadata = whitelist only** — `{from,to}` · `{serialNumber}` · `{role}` ·
+   entity content NEVER goes into metadata. `{from,to}` only for renames (strings)
+   and group moves (category assignment: arrays of category NAMES, never ids).
+6. **Metadata = whitelist only** — `{from,to}` (rename strings / category-name
+   arrays) · `{serialNumber}` · `{role}` ·
    `{count}` · `{version,type}` · `{targetId,actionId}` · `{hawkbitTargetId}` ·
-   `{key,from,to}` (settings). Never passwords, tokens or entity dumps.
+   `{key,from,to}` (settings). Never passwords, tokens, entity dumps or raw id
+   arrays. A no-op mutation (same state) is NOT logged (N1).
 7. **IP capture** — always via `getAuditIp(request)`
    (`src/common/audit/ip.ts`, last hop of `x-forwarded-for`). The password is
    never logged nor persisted.

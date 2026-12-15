@@ -1,7 +1,8 @@
 import { afterAll, describe, expect, it } from 'bun:test';
+import { and, desc, eq } from 'drizzle-orm';
 import { createApp } from '../src/app';
 import { db } from '../src/common/db';
-import { companies, deviceConnections } from '../src/common/db/schema';
+import { activityLog, companies, deviceConnections } from '../src/common/db/schema';
 import {
 	computeConnectionChanges,
 	findOrphanChanges,
@@ -321,6 +322,52 @@ describe('Devices Module', () => {
 			);
 			expect(response.status).toBe(200);
 			expect((await response.json()).data.length).toBe(2);
+		});
+
+		it('PUT logs device.category_changed with category NAMES (from → to)', async () => {
+			// Removing 'region': [Cat bus_line, Cat region] → [Cat bus_line]
+			const response = await app.handle(
+				new Request(`http://localhost/api/companies/${companyId}/devices/${deviceId}/categories`, {
+					method: 'PUT',
+					headers: { 'Content-Type': 'application/json', Cookie: ownerCookie },
+					body: JSON.stringify({ categoryIds: [categoryId] }),
+				}),
+			);
+			expect(response.status).toBe(200);
+
+			const rows = await db
+				.select()
+				.from(activityLog)
+				.where(
+					and(eq(activityLog.entityId, deviceId), eq(activityLog.action, 'device.category_changed')),
+				)
+				.orderBy(desc(activityLog.id));
+			expect(rows).toHaveLength(2); // initial assignment + this removal
+			expect(rows[0].entityLabel).toBe('Ônibus Central 01');
+			expect(rows[0].metadata).toEqual({
+				from: ['Cat bus_line', 'Cat region'],
+				to: ['Cat bus_line'],
+			});
+			expect(rows[1].metadata).toEqual({ from: [], to: ['Cat bus_line', 'Cat region'] });
+		});
+
+		it('no-op PUT (same categories) does NOT log a new row', async () => {
+			const response = await app.handle(
+				new Request(`http://localhost/api/companies/${companyId}/devices/${deviceId}/categories`, {
+					method: 'PUT',
+					headers: { 'Content-Type': 'application/json', Cookie: ownerCookie },
+					body: JSON.stringify({ categoryIds: [categoryId] }),
+				}),
+			);
+			expect(response.status).toBe(200);
+
+			const rows = await db
+				.select({ id: activityLog.id })
+				.from(activityLog)
+				.where(
+					and(eq(activityLog.entityId, deviceId), eq(activityLog.action, 'device.category_changed')),
+				);
+			expect(rows).toHaveLength(2); // unchanged — no-op is not a mutation (N1)
 		});
 	});
 

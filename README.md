@@ -215,7 +215,7 @@ curl http://localhost:8081/api/companies \
 | `POST /` | operator | Criar deployment OTA |
 | `GET /` | viewer | Listar deployments (Distribution Sets) |
 | `GET /:deploymentId` | viewer | Detalhes com status real |
-| `DELETE /:deploymentId` | admin | Remover (cancela ações ativas) |
+| `DELETE /:deploymentId` | admin | Cancelar deployment — semântica de cancelamento preservando histórico ratificada; hoje ainda destrutivo. Ver `docs/deployment-cancel-semantics.md` |
 | `GET /:deploymentId/statistics` | viewer | Estatísticas hawkBit |
 | `GET /:deploymentId/target-statuses` | viewer | Devices com fase + progresso |
 | `GET /:deploymentId/targets` | viewer | Targets brutos do Distribution Set |

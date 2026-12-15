@@ -331,6 +331,21 @@ quando o deployment é cancelado.
 - `GET /deployments` NÃO filtra `!deleted` (histórico nunca some).
 - Sync engine freeze automaticamente em fases terminais.
 
+### Cancel de deployment — `DELETE /deployments/:deploymentId`
+
+O mobile cancela a atualização por esta rota. **Decisão ratificada** (ver
+`docs/deployment-cancel-semantics.md`): o contrato externo (método, caminho,
+params, role `manager`, formato de resposta) é intocado — o mobile é cliente
+congelado — e a implementação troca de destruir → cancelar preservando
+histórico: freeze de snapshot por target (STICKY primeiro) → force-close →
+soft-delete do DS → **linha local permanece** → audit/SSE `deployment.cancelled`.
+
+**Padrão — preservação de contrato de rota:** ao mudar a semântica de um endpoint
+consumido por cliente congelado, manter método+caminho+params+role+shape de
+resposta; alterar apenas a implementação. Exclusão física de deployment deixa de
+existir (histórico permanente). Cancel por-device: `DELETE .../actions/:actionId`
+(operator) — mesmo helper de freeze compartilhado.
+
 ---
 
 ## SSE Events

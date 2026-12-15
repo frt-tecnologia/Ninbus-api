@@ -52,14 +52,6 @@ function isRawBody(body: unknown): body is Uint8Array | ArrayBuffer {
 	return body instanceof Uint8Array || body instanceof ArrayBuffer;
 }
 
-/**
- * hawkBit EntityNotFound (404 + errorCode hawkbit.server.error.repo.entityNotFound)
- * is an expected external state — e.g. a device row whose hawkbitTargetId points
- * at a target that does not exist in THIS hawkBit instance (dangling reference
- * after a DB restore / instance swap). It is a degraded-reference condition, not
- * a server failure: log at WARN, and only once per endpoint per TTL window so a
- * 5s sync cycle cannot flood the log with the same missing entity.
- */
 const ENTITY_NOT_FOUND_CODE = 'hawkbit.server.error.repo.entityNotFound';
 const entityNotFoundLoggedAt = new Map<string, number>();
 const ENTITY_NOTFOUND_LOG_TTL_MS = 10 * 60 * 1000;

@@ -39,9 +39,6 @@ export const deviceCategoryRoutes = withAuth(
 	.put(
 		'/:deviceId/categories',
 		async ({ params, body, user, request }: any) => {
-			// Pre-SELECT snapshot (same pattern as updateDevice): the category
-			// NAMES the device belonged to before the replacement — the audit
-			// feed displays names, never UUIDs.
 			const [device, previous] = await Promise.all([
 				service.getDeviceById(params.deviceId, params.companyId),
 				service.getDeviceCategories(params.deviceId),
@@ -49,10 +46,15 @@ export const deviceCategoryRoutes = withAuth(
 
 			await service.assignCategories(params.deviceId, body.categoryIds);
 
-			// A no-op PUT is not a domain mutation (N1) — only log actual changes.
 			const current = await service.getDeviceCategories(params.deviceId);
-			const fromIds = previous.map((c) => c.id).sort().join();
-			const toIds = current.map((c) => c.id).sort().join();
+			const fromIds = previous
+				.map((c) => c.id)
+				.sort()
+				.join();
+			const toIds = current
+				.map((c) => c.id)
+				.sort()
+				.join();
 			if (fromIds !== toIds) {
 				await logActivity({
 					actorUserId: user.id,

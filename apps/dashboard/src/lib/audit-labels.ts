@@ -1,13 +1,5 @@
 import type { ActivityLogEntry } from '@/lib/api/observability';
 
-/**
- * Humanização do feed de auditoria — apresentação apenas.
- *
- * A frase é derivada aqui e NUNCA persistida: o banco guarda só o enum +
- * metadata whitelisted (~200B/linha), e a tradução para PT-BR vive no
- * dashboard. Ação fora do mapa cai no código cru (enum é a fonte única).
- */
-
 export const AUDIT_ACTION_LABELS: Record<string, string> = {
 	'company.created': 'Criou a empresa',
 	'company.updated': 'Atualizou a empresa',
@@ -45,16 +37,13 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
 	'settings.updated': 'Alterou a configuração',
 };
 
-/** Label PT-BR de uma ação — fallback no código cru (enum é a fonte única). */
 export function auditActionLabel(action: string): string {
 	return AUDIT_ACTION_LABELS[action] ?? action;
 }
 
-/** Mínimo estrutural — aceita ActivityLogEntry e linhas sem metadata. */
 interface AuditEventLike {
 	action: string;
 	entityLabel?: string | null;
-	entityType?: string;
 	metadata?: Record<string, unknown> | null;
 }
 
@@ -64,10 +53,6 @@ function formatValue(v: unknown): string | null {
 	return null;
 }
 
-/**
- * Detalhe sucinto derivado do metadata whitelisted:
- * "X → Y" (rename/move/settings), "SN 123", "papel", "target", "v1 (app)".
- */
 export function auditEventDetail(e: AuditEventLike): string | null {
 	const m = e.metadata ?? {};
 	const from = formatValue(m.from);
@@ -90,15 +75,12 @@ export function auditEventDetail(e: AuditEventLike): string | null {
 	return null;
 }
 
-/** Título composto para Timelines: "Label · Entidade (detalhe)". */
 export function auditEventTitle(e: AuditEventLike): string {
-	const detail = auditEventDetail(e);
-	return [auditActionLabel(e.action), e.entityLabel ?? undefined, detail ?? undefined]
+	return [auditActionLabel(e.action), e.entityLabel ?? undefined, auditEventDetail(e) ?? undefined]
 		.filter(Boolean)
 		.join(' · ');
 }
 
-/** Célula "O que" da tabela /audit: título humano + sublinha com detalhe. */
 export function describeAuditEvent(e: ActivityLogEntry): { title: string; detail: string | null } {
 	return { title: auditActionLabel(e.action), detail: auditEventDetail(e) };
 }

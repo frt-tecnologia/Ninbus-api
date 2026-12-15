@@ -1,13 +1,4 @@
 'use client';
-/**
- * Forgot password — Arc auth surface asking ONLY for the e-mail.
- *
- * Posts to Better Auth's POST /api/auth/request-password-reset (via the
- * same-origin proxy). The endpoint is neutral: it returns 200 even for
- * unknown e-mails, so the UI never reveals whether an account exists.
- * The REAL reset form lives behind the token link sent by e-mail
- * (/auth/reset-password?token=...).
- */
 import Image from 'next/image';
 import Link from 'next/link';
 import { type FormEvent, type ReactNode, useState } from 'react';
@@ -20,18 +11,13 @@ import { ROUTES } from '@/lib/routes';
 
 export const dynamic = 'force-dynamic';
 
-/** Reset form path including the Next basePath — used as the e-mail link
- *  destination fallback (buildAppDeepLink on the API rewrites it to the
- *  configured APP_DEEP_LINK_BASE/FRONTEND_URL when set). */
 const RESET_PATH = `/console${ROUTES.resetPassword}`;
 
 export default function ForgotPasswordPage() {
 	return <ForgotForm />;
 }
 
-function ForgotShell({ children }: { children: ReactNode }) {
-	// Mesmo shell das outras telas de auth: viewport centralizado, rolagem
-	// só quando necessário (teclado mobile) e min-h-dvh sem salto.
+function AuthShell({ children }: { children: ReactNode }) {
 	return (
 		<div className="min-h-dvh w-full flex items-center justify-center px-4 py-8 sm:py-12">
 			<div className={s.auth}>
@@ -48,7 +34,6 @@ function ForgotShell({ children }: { children: ReactNode }) {
 						/>
 					</div>
 				</div>
-
 				<h1 className="mt-6">Esqueci minha senha</h1>
 				<p className={s.muted}>Informe seu e-mail e enviaremos um link de redefinição.</p>
 				{children}
@@ -78,7 +63,6 @@ function ForgotForm() {
 			const redirectTo =
 				typeof window !== 'undefined' ? `${window.location.origin}${RESET_PATH}` : RESET_PATH;
 			await http.post('/auth/request-password-reset', { email, redirectTo });
-			// Neutral on purpose — nunca revela se o e-mail existe.
 			setSent(true);
 		} catch {
 			setError('Não foi possível enviar a solicitação. Tente novamente.');
@@ -89,23 +73,21 @@ function ForgotForm() {
 
 	if (sent) {
 		return (
-			<ForgotShell>
-				{/* role=status anuncia a confirmação para o leitor de tela. */}
+			<AuthShell>
 				<div role="status" aria-live="polite" aria-atomic="true">
 					<Alert tone="success" title="Solicitação enviada.">
-						Se esse e-mail estiver cadastrado, você receberá um link de redefinição em
-						instantes.
+						Se esse e-mail estiver cadastrado, você receberá um link de redefinição em instantes.
 					</Alert>
 				</div>
 				<Link href={ROUTES.login} className={s.link}>
 					Voltar ao login
 				</Link>
-			</ForgotShell>
+			</AuthShell>
 		);
 	}
 
 	return (
-		<ForgotShell>
+		<AuthShell>
 			<form onSubmit={handleSubmit} className={s.formStack} autoComplete="on" aria-busy={loading}>
 				<Input
 					label="E-mail"
@@ -120,21 +102,16 @@ function ForgotForm() {
 					onChange={(e) => setEmail(e.target.value)}
 					placeholder="voce@empresa.com"
 				/>
-
-				{/* Região viva: o leitor de tela anuncia o erro assim que ele
-				    aparece, sem precisar mover o foco. */}
 				<div role="alert" aria-live="polite" aria-atomic="true">
 					{error && <Alert tone="danger" title={error} />}
 				</div>
-
 				<Button type="submit" loading={loading} disabled={loading}>
 					Enviar link de redefinição
 				</Button>
-
 				<Link href={ROUTES.login} className={s.link}>
 					Voltar ao login
 				</Link>
 			</form>
-		</ForgotShell>
+		</AuthShell>
 	);
 }

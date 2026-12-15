@@ -7,6 +7,14 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    # Manual deploy button. `auto` = diff-driven scope; anything else forces
+    # that scope (e.g. `full` after changing .env on the server).
+    inputs:
+      escopo:
+        description: 'Escopo do deploy (auto = detecta pelo diff)'
+        type: choice
+        options: [auto, full, api, dashboard, hawkbit, nginx]
+        default: auto
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -169,7 +177,9 @@ jobs:
   deploy-ec2:
     name: Deploy to EC2 (production)
     needs: lint-and-test
-    if: github.event_name == 'push' && github.ref == 'refs/heads/release/hawkbit-api'
+    # Push OR manual dispatch — always restricted to the production branch.
+    # Dispatching from any other branch runs tests only.
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/release/hawkbit-api'
     runs-on: ubuntu-latest
     concurrency:
       group: deploy-production
@@ -206,6 +216,8 @@ jobs:
           EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
           EC2_HOST: ${{ secrets.EC2_HOST }}
           EC2_USER: ${{ secrets.EC2_USER }}
+          # Empty on push events (inputs context is dispatch-only) → 'auto'.
+          SCOPE_OVERRIDE: ${{ inputs.escopo || 'auto' }}
         run: |
           # --- setup key ---
           key_file="$(mktemp)"
@@ -217,27 +229,71 @@ jobs:
 
           ssh_opts="-i $key_file -o StrictHostKeyChecking=accept-new -o ConnectTimeout=30"
 
-          # --- deploy script (full teardown + rebuild, per prod memory runbook) ---
-          ssh $ssh_opts "$EC2_USER@$EC2_HOST" 'bash -s' <<'SCRIPT'
+          # --- deploy: scope resolved server-side against .deployed-sha (see
+          # docs/ci-branched-deploy.md). Selective scopes never touch hawkBit. ---
+          ssh $ssh_opts "$EC2_USER@$EC2_HOST" "SCOPE_OVERRIDE='$SCOPE_OVERRIDE' bash -s" <<'SCRIPT'
           set -euo pipefail
           cd ~/Ninbus-api
 
-          # Server must track the production branch that was pushed
           git fetch origin release/hawkbit-api
           git checkout release/hawkbit-api
           git reset --hard origin/release/hawkbit-api
+          NEW_SHA=$(git rev-parse HEAD)
+          OLD_SHA=$(cat .deployed-sha 2>/dev/null || true)
 
-          echo "── down (removes containers + volumes) ──"
-          sudo docker-compose down -v
+          classify() {
+            local areas=() f
+            while IFS= read -r f; do
+              case "$f" in
+                apps/dashboard/*)                          areas+=(dashboard) ;;
+                src/*|drizzle/*|Dockerfile|package.json|bun.lock*) areas+=(api) ;;
+                docker/hawkbit/*)                          areas+=(hawkbit) ;;
+                docker/nginx/*)                            areas+=(nginx) ;;
+                docs/*|tests/*|*.md|.gitignore|.env.example) ;;
+                *)                                         areas+=(infra) ;;
+              esac
+            done <<< "$1"
 
-          echo "── prune (frees disk/RAM used by old images/layers) ──"
-          sudo docker system prune -a --volumes -f
+            local uniq n
+            uniq=$(printf '%s\n' "${areas[@]}" | sort -u)
+            n=$(printf '%s\n' "$uniq" | grep -c . || true)
+            if [ "$n" -eq 0 ]; then echo none
+            elif [ "$n" -gt 1 ] || [ "$uniq" = "infra" ]; then echo full
+            else echo "$uniq"
+            fi
+          }
 
-          echo "── up (classic builder — prod runbook) ──"
-          sudo DOCKER_BUILDKIT=0 COMPOSE_DOCKER_CLI_BUILD=0 docker-compose up -d --build --force-recreate
+          if [ "$SCOPE_OVERRIDE" != "auto" ]; then
+            SCOPE="$SCOPE_OVERRIDE"
+          elif [ -z "$OLD_SHA" ] || ! git cat-file -e "${OLD_SHA}^{commit}" 2>/dev/null; then
+            SCOPE=full
+          else
+            touched=$(git diff --name-only "${OLD_SHA}..HEAD")
+            if [ -z "$touched" ]; then SCOPE=none; else SCOPE=$(classify "$touched"); fi
+          fi
 
-          echo "── status ──"
+          echo "── escopo: $SCOPE (deployado: ${OLD_SHA:-nenhum} → $NEW_SHA) ──"
+
+          case "$SCOPE" in
+            none)
+              echo "Diff contém apenas docs/tests — nenhum container alterado."
+              ;;
+            dashboard|api|nginx|hawkbit)
+              echo "── build + up --no-deps $SCOPE (demais services intocados) ──"
+              sudo DOCKER_BUILDKIT=0 COMPOSE_DOCKER_CLI_BUILD=0 docker-compose build "$SCOPE"
+              sudo docker-compose up -d --no-deps "$SCOPE"
+              sudo docker image prune -f
+              ;;
+            full)
+              echo "── down + prune + up (fluxo clássico completo) ──"
+              sudo docker-compose down -v
+              sudo docker system prune -a --volumes -f
+              sudo DOCKER_BUILDKIT=0 COMPOSE_DOCKER_CLI_BUILD=0 docker-compose up -d --build --force-recreate
+              ;;
+          esac
+
           sudo docker-compose ps
+          echo "$NEW_SHA" > .deployed-sha
           SCRIPT
 
       - name: Revoke SSH rule for this runner

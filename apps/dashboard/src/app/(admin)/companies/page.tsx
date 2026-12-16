@@ -7,8 +7,9 @@ import { useRouter } from 'next/navigation';
 import * as React from 'react';
 import type { DataColumn } from '@/components/arc/sortable-data-table/sortable-data-table';
 import s from '@/components/arc-app/app.module.css';
+import { ArcPageHead } from '@/components/arc-app/arc-page-head';
 import { CompanyForm } from '@/components/arc-app/forms';
-import { Guard, PageHead } from '@/components/arc-app/page-head';
+import { Guard } from '@/components/arc-app/page-head';
 import { type AnyRow, Button, Collection, Status, Surface } from '@/components/arc-app/primitives';
 import { companyService } from '@/lib/api';
 import { qk } from '@/lib/cache/keys';
@@ -43,17 +44,16 @@ export default function CompaniesPage() {
 	];
 
 	return (
-		<>
-			<PageHead
-				title="Empresas"
-				description="Organização, membros, dispositivos e diretrizes de cada empresa."
-				actions={
-					<Button onClick={() => setForm(true)}>
-						<Plus size={17} />
-						Criar empresa
-					</Button>
-				}
-			/>
+		<ArcPageHead
+			title="Empresas"
+			description="Organização, membros, dispositivos e diretrizes de cada empresa."
+			actions={
+				<Button onClick={() => setForm(true)}>
+					<Plus size={17} />
+					Criar empresa
+				</Button>
+			}
+		>
 			<Guard loading={companies.loading} error={companies.error} onRetry={companies.refetch}>
 				<div className="w-full overflow-x-auto">
 					<div className="min-w-[900px]">
@@ -71,6 +71,6 @@ export default function CompaniesPage() {
 			<Surface open={form} onClose={() => setForm(false)} title="Criar empresa">
 				<CompanyForm done={() => setForm(false)} />
 			</Surface>
-		</>
+		</ArcPageHead>
 	);
 }

@@ -9,6 +9,7 @@
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import * as React from 'react';
 import SegmentedControl from '@/components/arc/segmented-control/segmented-control';
+import { ArcPageHead } from '@/components/arc-app/arc-page-head';
 import {
 	COMPANY_SECTIONS,
 	CompanyFormHost,
@@ -20,7 +21,6 @@ import {
 	useCompanyDevices,
 } from '@/components/arc-app/company-tabs';
 import { MemberRole } from '@/components/arc-app/details';
-import { PageHead } from '@/components/arc-app/page-head';
 import { Alert, Surface } from '@/components/arc-app/primitives';
 import { companyService } from '@/lib/api';
 import { qk } from '@/lib/cache/keys';
@@ -67,23 +67,21 @@ export default function CompanyDetailPage() {
 
 	if (company.error)
 		return (
-			<>
-				<PageHead title="Empresa" />
+			<ArcPageHead title="Empresa">
 				<Alert tone="danger" title="Empresa não encontrada ou você não tem acesso." />
-			</>
+			</ArcPageHead>
 		);
 
 	return (
-		<>
-			<PageHead
-				title={c?.name ?? 'Carregando…'}
-				description="Observabilidade, frota, membros e diretrizes da empresa."
-				crumbs={[
-					{ label: 'Empresas', href: '/companies' },
-					{ label: c?.name ?? '…' },
-					{ label: companySectionLabel(section) },
-				]}
-			/>
+		<ArcPageHead
+			title={c?.name ?? 'Carregando…'}
+			description="Observabilidade, frota, membros e diretrizes da empresa."
+			crumbs={[
+				{ label: 'Empresas', href: '/companies' },
+				{ label: c?.name ?? '…' },
+				{ label: companySectionLabel(section) },
+			]}
+		>
 			<SegmentedControl
 				label="Seções da empresa"
 				value={section}
@@ -136,6 +134,6 @@ export default function CompanyDetailPage() {
 					/>
 				)}
 			</Surface>
-		</>
+		</ArcPageHead>
 	);
 }

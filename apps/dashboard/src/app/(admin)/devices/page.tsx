@@ -14,9 +14,10 @@ import * as React from 'react';
 import { HoverCard } from '@/components/arc/hover-card/hover-card';
 import type { DataColumn } from '@/components/arc/sortable-data-table/sortable-data-table';
 import s from '@/components/arc-app/app.module.css';
+import { ArcPageHead } from '@/components/arc-app/arc-page-head';
 import { DeviceDetails } from '@/components/arc-app/details';
 import { AssignForm, RegisterForm, RolloutForm } from '@/components/arc-app/forms';
-import { Guard, PageHead } from '@/components/arc-app/page-head';
+import { Guard } from '@/components/arc-app/page-head';
 import {
 	type AnyRow,
 	Button,
@@ -135,17 +136,16 @@ export default function DevicesPage() {
 	];
 
 	return (
-		<>
-			<PageHead
-				title="Dispositivos"
-				description="Cadastro, conectividade e vínculos com empresas e grupos."
-				actions={
-					<Button onClick={() => setForm({ kind: 'register' })}>
-						<Plus size={17} />
-						Registrar dispositivo
-					</Button>
-				}
-			/>
+		<ArcPageHead
+			title="Dispositivos"
+			description="Cadastro, conectividade e vínculos com empresas e grupos."
+			actions={
+				<Button onClick={() => setForm({ kind: 'register' })}>
+					<Plus size={17} />
+					Registrar dispositivo
+				</Button>
+			}
+		>
 			<Guard loading={devices.loading} error={devices.error} onRetry={devices.refetch}>
 				<div className="w-full overflow-x-auto">
 					<div className="min-w-[900px]">
@@ -269,6 +269,6 @@ export default function DevicesPage() {
 					/>
 				)}
 			</Surface>
-		</>
+		</ArcPageHead>
 	);
 }

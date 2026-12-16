@@ -11,23 +11,13 @@
 import { Plus } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import * as React from 'react';
-import { HoverCard } from '@/components/arc/hover-card/hover-card';
-import type { DataColumn } from '@/components/arc/sortable-data-table/sortable-data-table';
 import s from '@/components/arc-app/app.module.css';
 import { ArcPageHead } from '@/components/arc-app/arc-page-head';
 import { DeviceDetails } from '@/components/arc-app/details';
+import { DeviceTreeTable } from '@/components/arc-app/device-tree';
 import { AssignForm, RegisterForm, RolloutForm } from '@/components/arc-app/forms';
 import { Guard } from '@/components/arc-app/page-head';
-import {
-	type AnyRow,
-	Button,
-	Collection,
-	Status,
-	Surface,
-	stamp,
-	statusInfo,
-	Tooltip,
-} from '@/components/arc-app/primitives';
+import { Button, Status, Surface, stamp } from '@/components/arc-app/primitives';
 import { useAllDeployments } from '@/hooks/use-all-deployments';
 import { categoryService, companyService, deviceService, firmwareService } from '@/lib/api';
 import { qk } from '@/lib/cache/keys';
@@ -88,53 +78,6 @@ export default function DevicesPage() {
 	const groupList = groups.data?.data ?? [];
 	const device = deviceList.find((d) => d.id === detail) ?? null;
 
-	const rows: AnyRow[] = deviceList.map((d) => ({
-		...d,
-		company: companyList.find((c) => c.id === d.companyId)?.name ?? 'Sem empresa',
-	}));
-
-	const columns: DataColumn<AnyRow>[] = [
-		{
-			key: 'name',
-			label: 'Dispositivo',
-			render: (_, r) => (
-				<HoverCard
-					content={
-						<div>
-							<strong>{String(r.name)}</strong>
-							<p>{String(r.company)}</p>
-							<p>Último poll: {r.lastSeenAt ? stamp(String(r.lastSeenAt)) : '—'}</p>
-						</div>
-					}
-				>
-					<button type="button" className={s.link} onClick={() => setDetail(String(r.id))}>
-						{String(r.name)}
-						<span className={`${s.cellSub} ${s.mono}`}>
-							{String(r.serialDisplay ?? r.serialNumber ?? '')}
-						</span>
-					</button>
-				</HoverCard>
-			),
-		},
-		{ key: 'company', label: 'Empresa' },
-		{ key: 'connectionStatus', label: 'Conexão', render: (v) => <Status value={String(v)} /> },
-		{ key: 'status', label: 'Cadastro', render: (v) => <Status value={String(v)} /> },
-		{ key: 'firmwareVersion', label: 'Firmware' },
-		{
-			key: 'lastSeenAt',
-			label: 'Última comunicação',
-			render: (v) => <span className={s.cellSub}>{v ? stamp(String(v)) : 'sem contato'}</span>,
-		},
-		{
-			// createdAt é ISO string (Device) — valor cru para o stamp
-			// (função total: '—' se inválido, nunca lança).
-			key: 'createdAt',
-			label: 'Cadastrado em',
-			clearable: true,
-			render: (v) => stamp(v as string | number | null | undefined),
-		},
-	];
-
 	return (
 		<ArcPageHead
 			title="Dispositivos"
@@ -147,75 +90,23 @@ export default function DevicesPage() {
 			}
 		>
 			<Guard loading={devices.loading} error={devices.error} onRetry={devices.refetch}>
-				<div className="w-full overflow-x-auto">
-					<div className="min-w-[900px]">
-						<Collection
-							label="Dispositivos"
-							rows={rows}
-							columns={columns}
-							onOpenRow={(r) => setDetail(String(r.id))}
-							selectable
-							selected={selection}
-							onSelectionChange={setSelection}
-							extra={
-								<div className={s.filterActions}>
-									<Button
-										variant={selection.length ? 'primary' : 'secondary'}
-										disabled={!selection.length}
-										onClick={() => setForm({ kind: 'assign', context: { deviceIds: selection } })}
-									>
-										Vincular selecionados ({selection.length})
-									</Button>
-									<Tooltip content="Procure dispositivos sem empresa para vincular. Também é possível pela empresa ou no detalhe do dispositivo.">
-										<Button variant="secondary" onClick={() => setForm({ kind: 'assign' })}>
-											Buscar para vincular
-										</Button>
-									</Tooltip>
-								</div>
-							}
-							dateKey="lastSeenAt"
-							dateMeaning="Período aplica-se à última comunicação (poll)"
-							defaultSortKey="createdAt"
-							defaultSortDir="desc"
-							fields={[
-								{
-									id: 'company',
-									label: 'Empresa',
-									options: ['Sem empresa', ...companyList.map((c) => c.name)],
-								},
-								{
-									id: 'connectionStatus',
-									label: 'Conexão',
-									// Labels derivadas do statusInfo — sempre idênticas ao badge da tabela
-									// (value cru = o que a linha contém e o filtro compara).
-									options: (['connected', 'disconnected', 'unknown'] as const).map((v) => ({
-										value: v,
-										label: statusInfo(v).label,
-									})),
-								},
-								{
-									id: 'status',
-									label: 'Cadastro',
-									options: (['accepted', 'pending', 'rejected', 'disabled'] as const).map((v) => ({
-										value: v,
-										label: statusInfo(v).label,
-									})),
-								},
-								{
-									id: 'firmwareVersion',
-									label: 'Firmware',
-									options: [
-										...new Set(deviceList.map((d) => d.firmwareVersion).filter(Boolean)),
-									] as string[],
-								},
-							]}
-						/>
+				{selection.length > 0 && (
+					<div className={s.filterActions}>
+						<Button
+							variant="primary"
+							onClick={() => setForm({ kind: 'assign', context: { deviceIds: selection } })}
+						>
+							Vincular selecionados ({selection.length})
+						</Button>
 					</div>
-				</div>
-				<p className={s.footnote}>
-					O filtro de data e hora consulta o último poll recebido, sem confundir cadastro com
-					conectividade.
-				</p>
+				)}
+				<DeviceTreeTable
+					devices={deviceList}
+					companies={companyList}
+					selection={selection}
+					onSelectionChange={setSelection}
+					onOpenDevice={setDetail}
+				/>
 			</Guard>
 
 			<Surface

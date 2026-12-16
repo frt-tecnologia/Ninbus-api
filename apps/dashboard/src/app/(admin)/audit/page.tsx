@@ -12,8 +12,9 @@ import { useRouter } from 'next/navigation';
 import * as React from 'react';
 import { ActivityHeatmap } from '@/components/arc/activity-heatmap/activity-heatmap';
 import s from '@/components/arc-app/app.module.css';
+import { ArcPageHead } from '@/components/arc-app/arc-page-head';
 import { ConnectionHistorySection } from '@/components/arc-app/connection-history-section';
-import { Guard, PageHead } from '@/components/arc-app/page-head';
+import { Guard } from '@/components/arc-app/page-head';
 import { PollingMenu } from '@/components/arc-app/polling-menu';
 import { Collection, inPeriod, Panel, type Period, stamp } from '@/components/arc-app/primitives';
 import { RetentionSettingsMenu } from '@/components/arc-app/retention-settings-menu';
@@ -89,11 +90,10 @@ export default function AuditPage() {
 	);
 
 	return (
-		<>
-			<PageHead
-				title="Atividade"
-				description="Rastreabilidade de alterações com data, hora e contexto."
-			/>
+		<ArcPageHead
+			title="Atividade"
+			description="Rastreabilidade de alterações com data, hora e contexto."
+		>
 			<Guard loading={activity.loading} error={activity.error} onRetry={activity.refetch}>
 				<PollingMenu />
 				<RetentionSettingsMenu />
@@ -172,6 +172,6 @@ export default function AuditPage() {
 					onManageDevice={(device) => router.push(`/devices?detail=${device.id}`)}
 				/>
 			</Guard>
-		</>
+		</ArcPageHead>
 	);
 }

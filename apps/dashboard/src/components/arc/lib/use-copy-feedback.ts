@@ -4,6 +4,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 export type CopyFeedbackState = 'idle' | 'copied' | 'error';
 
+export async function writeClipboard(value: string): Promise<void> {
+	await navigator.clipboard.writeText(value);
+}
+
 /** Shared clipboard state for actions that render their own button or menu. */
 export function useCopyFeedback(duration = 1900) {
 	const [state, setState] = useState<CopyFeedbackState>('idle');

@@ -11,7 +11,7 @@
  * - ReleaseForm      → POST /admin/firmware (single multipart upload on publish)
  * - RolloutForm      → firmwareService.deploy(deviceIds, type, releaseId)
  */
-import { Send } from 'lucide-react';
+import { Link2, Send } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { toast } from 'sonner';
 import { FileDropzone } from '@/components/arc/file-dropzone/file-dropzone';
@@ -354,13 +354,11 @@ export function AssignForm({
 }) {
 	const [company, setCompany] = useState(initialCompany ?? '');
 	const [group, setGroup] = useState('');
-	const [selected, setSelected] = useState<string[]>(preselected ?? []);
+	const selected = preselected ?? [];
 	const [error, setError] = useState('');
 
-	const candidates: AnyRow[] = devices.map((dev) => ({
-		...dev,
-		companyName: companies.find((c) => c.id === dev.companyId)?.name ?? 'Sem empresa',
-	}));
+	const companyName = companies.find((c) => c.id === company)?.name ?? '';
+	const groupName = groupsByCompany(company).find((g) => g.id === group)?.name ?? '';
 
 	async function assign() {
 		setError('');
@@ -374,7 +372,7 @@ export function AssignForm({
 			if (group) {
 				await categoryService.addMembers(company, group, selected);
 			}
-			toast.success(`${selected.length} dispositivo(s) atualizados.`);
+			toast.success(`${selected.length} dispositivo(s) vinculados.`);
 			emitDataChanged();
 			done();
 		} catch (err) {
@@ -407,35 +405,18 @@ export function AssignForm({
 					})),
 				]}
 			/>
-			<Collection
-				label="Dispositivos para vincular"
-				rows={candidates}
-				columns={[
-					{ key: 'name', label: 'Dispositivo' },
-					{ key: 'serialNumber', label: 'Número de série' },
-					{ key: 'companyName', label: 'Empresa atual' },
-				]}
-				fields={[
-					{
-						id: 'companyName',
-						label: 'Empresa atual',
-						options: ['Sem empresa', ...companies.map((c) => c.name)],
-					},
-				]}
-				selectable
-				selected={selected}
-				onSelectionChange={setSelected}
-			/>
+			<p className={s.footnote}>
+				{selected.length} dispositivo(s) → {companyName || 'escolha uma empresa'}
+				{groupName ? ` → ${groupName}` : ''}. Transferir de empresa desvincula a anterior.
+			</p>
 			<SafeAction
 				label="vincular dispositivos"
 				disabled={!company || !selected.length}
-				description={`${selected.length} dispositivo(s) selecionado(s). Transferir de empresa desvincula a anterior. O grupo escolhido é adicionado aos vínculos existentes.`}
+				description={`${selected.length} dispositivo(s) selecionado(s) na tabela. O grupo escolhido é adicionado aos vínculos existentes.`}
+				icon={<Link2 strokeWidth={1.75} />}
 				onConfirm={assign}
 			/>
 			{error && <Alert tone="danger" title={error} />}
-			<Button variant="ghost" onClick={done}>
-				Fechar
-			</Button>
 		</div>
 	);
 }

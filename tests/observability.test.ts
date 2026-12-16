@@ -74,6 +74,23 @@ describe('Observability Module (super admin)', () => {
 			expect(body).toHaveProperty('hasMore');
 			expect(Array.isArray(body.data)).toBe(true);
 		});
+
+		// Regression: Date objects interpolated in raw sql templates crash the
+		// postgres-js Bind serializer (500 on the dashboard heat map). The route
+		// must keep answering 200 with per-day buckets.
+		it('GET /api/admin/activity/heat → 200 with per-day buckets', async () => {
+			const res = await authReq(
+				`http://localhost/api/admin/activity/heat?from=${new Date(Date.now() - 365 * 86_400_000).toISOString()}`,
+				superAdminCookie,
+			);
+			expect(res.status).toBe(200);
+			const body = await res.json();
+			expect(Array.isArray(body.data)).toBe(true);
+			for (const bucket of body.data) {
+				expect(bucket.bucket).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+				expect(Number.isInteger(bucket.count)).toBe(true);
+			}
+		});
 	});
 
 	describe('Audit capture on mutation', () => {

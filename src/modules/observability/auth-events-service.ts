@@ -221,11 +221,14 @@ export async function heatAuthEvents(opts: {
 	from: Date;
 	to: Date;
 }): Promise<AuthEventHeatBucket[]> {
+	// Same raw-template rule as heatActivity: ISO strings, never Date objects.
+	const from = opts.from.toISOString();
+	const to = opts.to.toISOString();
 	const rows = await db.execute(sql`
 		SELECT to_char(occurred_at AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM-DD') AS bucket,
 			COUNT(*)::int AS count
 		FROM auth_events
-		WHERE occurred_at >= ${opts.from} AND occurred_at <= ${opts.to}
+		WHERE occurred_at >= ${from} AND occurred_at <= ${to}
 		GROUP BY bucket
 		ORDER BY bucket ASC
 	`);

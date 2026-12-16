@@ -364,7 +364,11 @@ export function TreeTable<T>({
     <span key={id} className={styles.guide} data-active={id === activeBranch || undefined} style={{ left: level * INDENT + CHEVRON / 2 }} aria-hidden="true" />);
 
   return <div ref={node => { rootRef.current = node; if (typeof ref === "function") ref(node); else if (ref) ref.current = node; }}
-    className={cx(styles.root, className)} style={style}>
+    className={cx(styles.root, className)} style={style}
+    // data-scroll opts the body INTO its own scroll container. Without it the
+    // scroller stays overflow:visible — the page scrolls as one, so wheel
+    // events over the table never get trapped by overscroll-behavior.
+    data-scroll={maxHeight !== undefined ? "" : undefined}>
     <div className={styles.scroller}>
       <div role="treegrid" aria-label={label} aria-multiselectable={selectable || undefined} aria-rowcount={rowLines.length + 1} className={styles.grid}>
         <div role="row" className={styles.header}>

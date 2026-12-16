@@ -8,7 +8,7 @@
  * single gesture.
  */
 
-import { Plus } from 'lucide-react';
+import { Link2, Plus } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import * as React from 'react';
 import s from '@/components/arc-app/app.module.css';
@@ -83,23 +83,25 @@ export default function DevicesPage() {
 			title="Dispositivos"
 			description="Cadastro, conectividade e vínculos com empresas e grupos."
 			actions={
-				<Button onClick={() => setForm({ kind: 'register' })}>
-					<Plus size={17} />
-					Registrar dispositivo
-				</Button>
+				<>
+					{/* Bulk assign lives in the sticky header: always visible while
+					    scrolling, enabled only when the tree has a selection. */}
+					<Button
+						variant="secondary"
+						disabled={selection.length === 0}
+						onClick={() => setForm({ kind: 'assign', context: { deviceIds: selection } })}
+					>
+						<Link2 size={17} />
+						Vincular selecionados{selection.length > 0 ? ` (${selection.length})` : ''}
+					</Button>
+					<Button onClick={() => setForm({ kind: 'register' })}>
+						<Plus size={17} />
+						Registrar dispositivo
+					</Button>
+				</>
 			}
 		>
 			<Guard loading={devices.loading} error={devices.error} onRetry={devices.refetch}>
-				{selection.length > 0 && (
-					<div className={s.filterActions}>
-						<Button
-							variant="primary"
-							onClick={() => setForm({ kind: 'assign', context: { deviceIds: selection } })}
-						>
-							Vincular selecionados ({selection.length})
-						</Button>
-					</div>
-				)}
 				<DeviceTreeTable
 					devices={deviceList}
 					companies={companyList}

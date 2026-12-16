@@ -15,6 +15,7 @@ import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from 'motion/r
 import Link from 'next/link';
 import * as React from 'react';
 import styles from '@/components/arc/blocks/page-header/page-header.module.css';
+import { Tabs } from '@/components/arc/tabs/tabs';
 import { invalidateQueries } from '@/lib/cache/query-cache';
 import s from './app.module.css';
 import { RefreshButton } from './primitives';
@@ -216,10 +217,13 @@ export function ArcPageHead({
 		);
 	}
 
+	// The Arc Tabs wrapper (not a bare TabsPrimitive.Root): TabsContent reads
+	// its TabsContext to decide which panel is active — a raw Radix root leaves
+	// that context empty and renders every page blank below the header.
 	return (
-		<TabsPrimitive.Root value={tabValue} onValueChange={onTabChange}>
+		<Tabs value={tabValue} onValueChange={onTabChange}>
 			{header}
 			{children}
-		</TabsPrimitive.Root>
+		</Tabs>
 	);
 }

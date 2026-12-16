@@ -1,4 +1,5 @@
 'use client';
+import { SlidersHorizontal } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 /**
  * Audit — platform-wide activity: day heatmap filter + event Collection +
@@ -16,7 +17,15 @@ import { ArcPageHead } from '@/components/arc-app/arc-page-head';
 import { ConnectionHistorySection } from '@/components/arc-app/connection-history-section';
 import { Guard } from '@/components/arc-app/page-head';
 import { PollingMenu } from '@/components/arc-app/polling-menu';
-import { Collection, inPeriod, Panel, type Period, stamp } from '@/components/arc-app/primitives';
+import {
+	Button,
+	Collection,
+	inPeriod,
+	Panel,
+	type Period,
+	Surface,
+	stamp,
+} from '@/components/arc-app/primitives';
 import { RetentionSettingsMenu } from '@/components/arc-app/retention-settings-menu';
 import { companyService, deviceService, observabilityService } from '@/lib/api';
 import { auditActionLabel, describeAuditEvent } from '@/lib/audit-labels';
@@ -67,6 +76,7 @@ export default function AuditPage() {
 
 	const [period, setPeriod] = React.useState<Period | null>(null);
 	const [heatDay, setHeatDay] = React.useState<string | null>(null);
+	const [settingsOpen, setSettingsOpen] = React.useState(false);
 
 	const events = activity.data?.data ?? [];
 	const companyList = companies.data?.data ?? [];
@@ -93,10 +103,27 @@ export default function AuditPage() {
 		<ArcPageHead
 			title="Atividade"
 			description="Rastreabilidade de alterações com data, hora e contexto."
+			actions={
+				<Button variant="secondary" onClick={() => setSettingsOpen(true)}>
+					<SlidersHorizontal size={17} />
+					Configurações
+				</Button>
+			}
 		>
+			{/* Platform settings (polling + retention) moved off the page body —
+			    the button in the sticky header opens this drawer. */}
+			<Surface
+				open={settingsOpen}
+				onClose={() => setSettingsOpen(false)}
+				title="Configurações da plataforma"
+				description="Polling e retenção de dados — configuração global da frota (super admin)"
+			>
+				<div className={s.formStack}>
+					<PollingMenu />
+					<RetentionSettingsMenu />
+				</div>
+			</Surface>
 			<Guard loading={activity.loading} error={activity.error} onRetry={activity.refetch}>
-				<PollingMenu />
-				<RetentionSettingsMenu />
 				<Panel
 					title="Atividade por dia"
 					description="Selecione um dia para filtrar o histórico abaixo"

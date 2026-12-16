@@ -100,14 +100,24 @@ export function DeviceTreeTable({
 							onClick={() => r.device.id && onOpenDevice(r.device.id)}
 						>
 							{String(r.device.name)}
-							<span className={`${s.cellSub} ${s.mono}`}>
-								{String(r.device.serialDisplay ?? r.device.serialNumber ?? '')}
-							</span>
 						</button>
 					</HoverCard>
 				) : (
 					<span>{r.company}</span>
 				),
+		},
+		{
+			id: 'serialNumber',
+			header: 'Número de série',
+			width: '170px',
+			sortValue: (r) => String(r.device.serialNumber ?? ''),
+			cell: (r) =>
+				r.device.id ? (
+					<span className={s.mono}>
+						{String(r.device.serialDisplay ?? r.device.serialNumber ?? '—')}
+					</span>
+				) : null,
+			hideBelow: 700,
 		},
 		{
 			id: 'connectionStatus',

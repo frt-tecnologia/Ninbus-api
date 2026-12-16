@@ -14,7 +14,12 @@
   line-height: var(--leading-body);
 }
 .root *, .root *::before, .root *::after { box-sizing: border-box; }
-.scroller { max-height: var(--tt-max); overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.scroller { overflow: visible; }
+/* Internal scrolling is opt-in (data-scroll on the root, set when maxHeight is
+   passed): only then does the body become its own scroll container and the
+   column header pins to it. Otherwise the page scrolls as one. */
+.root[data-scroll] .scroller { max-height: var(--tt-max); overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.root:not([data-scroll]) .header { position: static; }
 .grid { display: flex; min-width: 0; flex-direction: column; padding-bottom: 6px; }
 
 .header {

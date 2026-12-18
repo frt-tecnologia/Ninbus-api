@@ -1,7 +1,36 @@
 /**
  * Trail response schemas — enriched deployment status for frontend.
  */
+import { OTA_DIAGNOSTIC_CODES } from '@common/types/ota-diagnostics';
 import { t } from 'elysia';
+
+/** Why a device is stuck or failed — stable codes for clients to localize. */
+export const OtaDiagnosticSchema = t.Object({
+	code: t.Union(
+		OTA_DIAGNOSTIC_CODES.map((c) => t.Literal(c)),
+		{
+			description:
+				'download_retry, download_exhausted, waiting_controller, controller_not_found, controller_apply_failed, staging_failed, artifact_invalid, firmware_not_applied, device_error, quota_near',
+		},
+	),
+	source: t.Union([t.Literal('device'), t.Literal('inferred')], {
+		description: 'device = the firmware reported it; inferred = deduced from the status history',
+	}),
+	reason: t.Optional(
+		t.String({
+			description:
+				'waiting_controller: not_detected | connect_failed | bench_mode. staging_failed: format | open | reopen | write | close | init | finish | invalid',
+		}),
+	),
+	attempt: t.Optional(t.Number()),
+	errorCode: t.Optional(t.Number({ description: 'Device error code (negative errno)' })),
+	bytesReceived: t.Optional(t.Number()),
+	bytesTotal: t.Optional(t.Number()),
+	since: t.Optional(t.Number({ description: 'Server time (ms) when the condition was seen' })),
+	statusEntries: t.Optional(t.Number({ description: 'hawkBit status entries of this action' })),
+	quotaNear: t.Optional(t.Boolean()),
+	deviceMessage: t.Optional(t.String({ description: 'Raw device text (not localized)' })),
+});
 
 export const TargetActionStatusSchema = t.Object({
 	id: t.Number(),
@@ -14,11 +43,19 @@ export const TargetActionStatusSchema = t.Object({
 			'Semantic phase: assigned, pending, downloading, downloaded, installing, installed, error, canceled, unknown',
 	}),
 	progress: t.Nullable(t.Number({ description: 'Download progress 0-100 or null' })),
-	message: t.String({ description: 'Latest status message from device or server' }),
+	message: t.String({
+		description: 'Latest status message from device or server (pt-BR fallback)',
+	}),
+	diagnostic: t.Optional(OtaDiagnosticSchema),
 });
 
 export const TargetDeploymentStatusSchema = t.Object({
-	controllerId: t.String(),
+	controllerId: t.String({
+		description: 'hawkBit controllerId (HEX) — use in API calls, not on screen',
+	}),
+	serialDisplay: t.Optional(
+		t.String({ description: 'Nominal serial to show people (e.g. 26.C.15.001.03414)' }),
+	),
 	name: t.String(),
 	/** Device's CURRENT hawkBit state (in_sync = nothing pending), not this deployment's result. */
 	updateStatus: t.String(),
@@ -39,6 +76,9 @@ export const EnrichedActionStatusEntrySchema = t.Object({
 
 export const TargetStatusTrailDataSchema = t.Object({
 	controllerId: t.String(),
+	serialDisplay: t.Optional(
+		t.String({ description: 'Nominal serial to show people (e.g. 26.C.15.001.03414)' }),
+	),
 	name: t.String(),
 	actionId: t.Number(),
 	actionType: t.String(),
@@ -47,6 +87,7 @@ export const TargetStatusTrailDataSchema = t.Object({
 	phase: t.String(),
 	progress: t.Nullable(t.Number()),
 	currentMessage: t.String(),
+	diagnostic: t.Optional(OtaDiagnosticSchema),
 	trail: t.Array(EnrichedActionStatusEntrySchema),
 });
 

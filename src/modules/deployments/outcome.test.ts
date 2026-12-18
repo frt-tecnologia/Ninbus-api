@@ -72,3 +72,31 @@ describe('resolveDeviceOutcome — deployment not cancelled', () => {
 		expect(resolveDeviceOutcome(null, false)).toEqual({ outcome: 'unknown', action: null });
 	});
 });
+
+describe('outcome with an OTA diagnostic', () => {
+	test('retrying / waiting for the controller reads as in_progress, not pending', () => {
+		const waiting = action({
+			phase: 'pending',
+			status: 'retrieved',
+			diagnostic: { code: 'waiting_controller', source: 'inferred' },
+		});
+		expect(outcomeOfAction(waiting)).toBe('in_progress');
+		const retry = action({
+			phase: 'pending',
+			diagnostic: { code: 'download_retry', source: 'device', attempt: 3 },
+		});
+		expect(outcomeOfAction(retry)).toBe('in_progress');
+	});
+	test('a terminal diagnostic keeps the phase outcome', () => {
+		const failed = action({
+			phase: 'error',
+			active: false,
+			diagnostic: { code: 'staging_failed', source: 'device', reason: 'format' },
+		});
+		expect(outcomeOfAction(failed)).toBe('failed');
+	});
+	test('a cancelled deployment still reports the waiting device as canceled', () => {
+		const waiting = action({ diagnostic: { code: 'waiting_controller', source: 'inferred' } });
+		expect(resolveDeviceOutcome(waiting, true).outcome).toBe('canceled');
+	});
+});

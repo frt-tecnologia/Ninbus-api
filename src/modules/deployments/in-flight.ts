@@ -17,7 +17,14 @@
  *    never retrieved is just queued and may be replaced freely;
  *  - the device activity must be RECENT (DEPLOY_INFLIGHT_STALE_MS, default
  *    15 min). An action abandoned by a device that went offline mid-apply
- *    must not block new deployments forever.
+ *    must not block new deployments forever;
+ *  - a device that REPORTED it is waiting for its controller (firmware
+ *    diagnostic `waiting for controller: …`, Ninbus-v4 ADR 0022) has nothing
+ *    in flight: no CAN write was sent and that firmware re-checks the action
+ *    before writing. It may be replaced at once. An INFERRED wait (older
+ *    firmware, no such re-check) keeps the staleness rule above.
+ *
+ * Every verdict carries the OTA diagnostic so a 409 tells WHY a target is busy.
  *
  * Activity time uses server-side clocks only (status `reportedAt`, action
  * `lastModifiedAt`). The status `timestamp` is the DEVICE-provided time and
@@ -27,6 +34,7 @@
 import { hawkbitTargets } from '@common/hawkbit/client';
 import type { HawkbitAction, HawkbitActionStatus } from '@common/hawkbit/types';
 import { appLogger } from '@common/logger';
+import { diagnoseOtaAction, type OtaDiagnostic } from '@common/types/ota-diagnostics';
 
 export const DEFAULT_IN_FLIGHT_STALE_MS = 15 * 60 * 1000;
 
@@ -50,6 +58,8 @@ export interface InFlightAction {
 	status: string;
 	/** Last server-side activity (ms epoch), null when hawkBit gave none. */
 	lastActivityAt: number | null;
+	/** What the device is doing/stuck on, when the history tells. */
+	diagnostic?: OtaDiagnostic;
 }
 
 export function inFlightStaleMs(): number {
@@ -60,10 +70,10 @@ export function inFlightStaleMs(): number {
 /** True when the action can only be closed by interrupting the device. */
 export function isActionInFlight(
 	action: Pick<HawkbitAction, 'active' | 'type' | 'status' | 'lastModifiedAt'>,
-	history: Pick<HawkbitActionStatus, 'type' | 'reportedAt'>[],
+	history: (Pick<HawkbitActionStatus, 'type' | 'reportedAt'> & { messages?: string[] })[],
 	now: number,
 	staleMs: number,
-): { inFlight: boolean; lastActivityAt: number | null } {
+): { inFlight: boolean; lastActivityAt: number | null; diagnostic?: OtaDiagnostic } {
 	// `canceling` = a cancel was already requested: closing it is cleanup.
 	if (!action.active || action.type !== 'update' || action.status === 'canceling') {
 		return { inFlight: false, lastActivityAt: null };
@@ -74,11 +84,16 @@ export function isActionInFlight(
 		(t): t is number => typeof t === 'number' && t > 0,
 	);
 	const lastActivityAt = times.length > 0 ? Math.max(...times) : null;
+	const diagnostic = diagnoseOtaAction(history) ?? undefined;
+	const extra = diagnostic ? { diagnostic } : {};
 	if (!pickedUp || lastActivityAt === null) {
 		// No proof the device is working on it → never block on a guess.
-		return { inFlight: false, lastActivityAt };
+		return { inFlight: false, lastActivityAt, ...extra };
 	}
-	return { inFlight: now - lastActivityAt <= staleMs, lastActivityAt };
+	if (diagnostic?.code === 'waiting_controller' && diagnostic.source === 'device') {
+		return { inFlight: false, lastActivityAt, ...extra };
+	}
+	return { inFlight: now - lastActivityAt <= staleMs, lastActivityAt, ...extra };
 }
 
 async function inspectTarget(
@@ -101,6 +116,7 @@ async function inspectTarget(
 				actionId: action.id,
 				status: action.status,
 				lastActivityAt: verdict.lastActivityAt,
+				...(verdict.diagnostic ? { diagnostic: verdict.diagnostic } : {}),
 			});
 		}
 	}

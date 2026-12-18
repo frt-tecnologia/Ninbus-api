@@ -51,5 +51,11 @@ app mostrava **"Na Fila"** sem explicação.
    - **"Substituir mesmo assim"**: reenvia **o mesmo corpo** com `"supersede": true`.
 2. Para quem ainda não atualizar: o app antigo vai receber o 409 e mostrar a
    mensagem de erro, sem criar o deploy. Basta aguardar e reenviar.
+3. Cada item de `busyTargets` pode trazer `diagnostic` (por que o dispositivo
+   está ocupado, ex.: `download_retry` tentativa 3). Mostre o motivo traduzido
+   por `code`; catálogo em `docs/hawkbit-status-flow-mapping.md` §11. Um
+   dispositivo que **informou** que espera o controlador não bloqueia mais o envio.
+4. Para identificar o dispositivo na tela, use `busyTargets[].serialDisplay`
+   (número de série nominal), nunca o `targetId` (ID interno do hawkBit).
 
 Obrigado!

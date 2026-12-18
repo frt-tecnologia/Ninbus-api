@@ -11,6 +11,7 @@ import { appLogger } from '@common/logger';
 import { sseEmitter } from '@common/sse';
 import type { EnrichedActionStatus } from '@common/types/deployment-status';
 import { enrichActionStatus, getLatestProgress } from '@common/types/deployment-status-helpers';
+import { hexToDisplay } from '@common/utils/serial-number';
 import type { ChangedDevice } from '@modules/devices/sync-helpers';
 import {
 	emitDeploymentStatsForDs,
@@ -126,6 +127,7 @@ async function pollAndEmitDeviceAction(
 			sseEmitter.emit(companyId, 'device.action.status', {
 				deviceId,
 				controllerId,
+				serialDisplay: hexToDisplay(controllerId),
 				actionId: updateAction.id,
 				latestStatus: 'running',
 				phase: 'assigned',
@@ -167,6 +169,7 @@ async function pollAndEmitDeviceAction(
 		sseEmitter.emit(companyId, 'device.action.status', {
 			deviceId,
 			controllerId,
+			serialDisplay: hexToDisplay(controllerId),
 			actionId: updateAction.id,
 			latestStatus: latest.type,
 			phase: enriched.phase,

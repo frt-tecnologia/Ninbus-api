@@ -93,7 +93,10 @@ function parseTargetIds(raw: string | null | undefined): string[] | undefined {
 
 /** Compute deployment status from hawkBit action statistics.
  *  Stats keys are UPPERCASE action status types (normalized to lowercase).
- *  Priority: failed > in_progress > pending > completed > canceled > no_targets. */
+ *  Priority: completed > in_progress/pending (while any device is still working,
+ *  even with some failures) > failed > canceled > no_targets. A deployment is
+ *  only `failed` once nothing is left in flight; partial failures are reported
+ *  by `statistics.failed`. */
 export function computeDeploymentStatus(
 	statsMap: Record<string, number>,
 	total: number,
@@ -121,8 +124,10 @@ export function computeDeploymentStatus(
 	if (finished === total) {
 		status = 'completed';
 	} else if (error > 0) {
-		// Any error → deployment has failures
-		status = 'failed';
+		// Failures: the deployment only FAILED once nothing is left running.
+		// While other devices are still working it stays in progress — one failed
+		// device must not mark a rollout of 25 as "Falhou" (count: statistics.failed).
+		status = inProgress + pending > 0 ? 'in_progress' : 'failed';
 	} else if (canceled === total) {
 		// All canceled
 		status = 'canceled';

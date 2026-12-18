@@ -1,4 +1,5 @@
 import { t } from 'elysia';
+import { OtaDiagnosticSchema } from './trail-schemas';
 
 /**
  * Artifact type identifiers for Ninbus devices.
@@ -71,7 +72,9 @@ export const abortActionSchema = t.Object(
  *   RETRIEVED, DOWNLOAD,
  *   DOWNLOADED                  → 'in_progress'
  *   FINISHED (all targets)      → 'completed'
- *   ERROR, WARNING              → 'failed'
+ *   ERROR, WARNING              → 'failed' only when nothing else is still
+ *                                 pending/in progress; otherwise 'in_progress'
+ *                                 (partial failures: statistics.failed)
  *   CANCELED, CANCELING         → 'canceled'
  *   (no targets assigned)       → 'no_targets'
  *
@@ -176,8 +179,10 @@ export const DeploymentListResponseSchema = t.Object({
 
 export const BusyTargetSchema = t.Object({
 	targetId: t.String(),
+	serialDisplay: t.Optional(t.String({ description: 'Nominal serial to show people' })),
 	actionId: t.Number(),
 	status: t.String(),
+	diagnostic: t.Optional(OtaDiagnosticSchema),
 });
 
 export const DeploymentCreateResponseSchema = t.Object({

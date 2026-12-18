@@ -51,6 +51,8 @@ export interface EnrichedDeployment {
 	/** Who created the deployment (super-admin observability). */
 	createdBy?: string | null;
 	creatorEmail?: string | null;
+	/** Epoch ms when a person cancelled the deployment (null = not cancelled). */
+	canceledAt?: number | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -69,6 +71,7 @@ export interface LocalDeploymentRecord {
 	targetIds: string | null;
 	createdBy: string | null;
 	creatorEmail?: string | null;
+	canceledAt?: Date | null;
 	createdAt: Date;
 	updatedAt: Date;
 }
@@ -94,15 +97,19 @@ function parseTargetIds(raw: string | null | undefined): string[] | undefined {
 export function computeDeploymentStatus(
 	statsMap: Record<string, number>,
 	total: number,
-	options?: { dsDeleted?: boolean; dsId?: number },
+	options?: { dsDeleted?: boolean; dsId?: number; canceled?: boolean },
 ): DeploymentStatusType {
 	if (options?.dsDeleted) return 'canceled';
-	if (total === 0) return 'no_targets';
 
 	const n: Record<string, number> = {};
 	for (const [key, value] of Object.entries(statsMap)) n[key.toLowerCase()] = value;
 
 	const finished = n['finished'] || 0;
+	// Cancelled by a person: stays "canceled" unless every device had already
+	// installed it (then the cancel changed nothing and "completed" is the truth).
+	if (options?.canceled) return total > 0 && finished === total ? 'completed' : 'canceled';
+	if (total === 0) return 'no_targets';
+
 	const error = (n['error'] || 0) + (n['warning'] || 0);
 	const canceled = (n['canceled'] || 0) + (n['canceling'] || 0);
 	const inProgress = (n['retrieved'] || 0) + (n['download'] || 0) + (n['downloaded'] || 0);
@@ -193,14 +200,14 @@ export function enrichOrphanedDeployment(local: LocalDeploymentRecord): Enriched
 		type: local.artifactType,
 		/** version = artifact version (semantic), not hawkBit's internal DS version. */
 		version: local.artifactVersion ?? undefined,
-		status: 'completed' as DeploymentStatusType,
+		status: (local.canceledAt ? 'canceled' : 'completed') as DeploymentStatusType,
 		statistics: {
 			totalTargets: targetCount,
-			finished: targetCount,
+			finished: local.canceledAt ? 0 : targetCount,
 			failed: 0,
 			inProgress: 0,
 			pending: 0,
-			canceled: 0,
+			canceled: local.canceledAt ? targetCount : 0,
 		},
 		dsMetadata: { locked: false, complete: true, valid: true },
 		artifactName: local.artifactName ?? undefined,
@@ -210,6 +217,7 @@ export function enrichOrphanedDeployment(local: LocalDeploymentRecord): Enriched
 		targetIds: parseTargetIds(local.targetIds),
 		createdBy: local.createdBy ?? null,
 		creatorEmail: local.creatorEmail ?? null,
+		canceledAt: local.canceledAt ? local.canceledAt.getTime() : null,
 		createdAt: local.createdAt.getTime(),
 		lastModifiedAt: local.updatedAt.getTime(),
 	};
@@ -269,7 +277,11 @@ export async function enrichDeployment(
 		lastModifiedAt: ds.lastModifiedAt,
 		status: statsFetchFailed
 			? ('unknown' as DeploymentStatusType)
-			: computeDeploymentStatus(statsMap, total, { dsDeleted: ds.deleted, dsId: ds.id }),
+			: computeDeploymentStatus(statsMap, total, {
+					dsDeleted: ds.deleted,
+					dsId: ds.id,
+					canceled: !!local?.canceledAt,
+				}),
 		statistics: summarizeStatistics(statsMap),
 		dsMetadata: {
 			locked: ds.locked ?? false,
@@ -283,5 +295,6 @@ export async function enrichDeployment(
 		targetIds: parseTargetIds(local?.targetIds),
 		createdBy: local?.createdBy ?? null,
 		creatorEmail: local?.creatorEmail ?? null,
+		canceledAt: local?.canceledAt ? local.canceledAt.getTime() : null,
 	};
 }

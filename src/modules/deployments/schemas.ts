@@ -136,6 +136,9 @@ export const EnrichedDistributionSetSchema = t.Object({
 	 *  Source of truth for historical target lists (hawkBit assignedTargets
 	 *  only reflects the CURRENT assignment). */
 	targetIds: t.Optional(t.Array(t.String())),
+	/** Epoch ms when a person cancelled the deployment. Absent or null = not
+	 *  cancelled. Cancelled deployments stay listed with status "canceled". */
+	canceledAt: t.Optional(t.Union([t.Number(), t.Null()])),
 });
 
 // ── hawkBit Action Schema ────────────────────────────────────────────

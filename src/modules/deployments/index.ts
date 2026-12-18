@@ -283,9 +283,31 @@ export const deploymentsModule = withAuth(
 	// DELETE /:deploymentId — Delete deployment
 	.delete(
 		'/:deploymentId',
-		async ({ params, user, set }) => {
+		async ({ params, query, user, set }) => {
 			try {
-				await service.deleteDeployment(Number(params.deploymentId), params.companyId);
+				const dsId = Number(params.deploymentId);
+				// Default (the route the mobile app already calls): cancel and KEEP the
+				// deployment in the history. `?purge=true` deletes it for good.
+				if (query.purge !== 'true') {
+					const result = await service.cancelDeployment(dsId, params.companyId, user.id);
+					if (result.canceled) {
+						await logActivity({
+							actorUserId: user.id,
+							actorEmail: user.email,
+							companyId: params.companyId,
+							action: 'deployment.canceled',
+							entityType: 'deployment',
+							entityId: params.deploymentId,
+							metadata: { stoppedTargets: result.stoppedTargets.length },
+						});
+					}
+					return {
+						message: result.canceled
+							? 'Deployment cancelled successfully'
+							: 'Deployment already cancelled',
+					};
+				}
+				await service.deleteDeployment(dsId, params.companyId);
 				await logActivity({
 					actorUserId: user.id,
 					actorEmail: user.email,
@@ -319,13 +341,20 @@ export const deploymentsModule = withAuth(
 				companyId: t.String({ format: 'uuid' }),
 				deploymentId: t.String({ description: 'hawkBit Distribution Set ID' }),
 			}),
+			query: t.Object({
+				purge: t.Optional(
+					t.String({ description: '"true" deletes the deployment and its history for good' }),
+				),
+			}),
 			detail: {
 				tags: ['Deployments'],
-				summary: 'Delete deployment (Distribution Set)',
+				summary: 'Cancel deployment (or delete with ?purge=true)',
 				description:
-					'Deletes a deployment from hawkBit. Cancels all active actions first, ' +
-					'then deletes the Distribution Set. Devices will no longer see this deployment via DDI. ' +
-					'Requires admin role or above.',
+					'Default: cancels the deployment. Open device actions of this deployment are ' +
+					'closed, so devices stop being offered it, and the deployment stays listed with ' +
+					'status "canceled" (record, Distribution Set and artifact are kept). Idempotent. ' +
+					'With ?purge=true: deletes the Distribution Set and the local record. ' +
+					'Requires manager role or above.',
 			},
 			response: {
 				200: GenericActionResponseSchema,

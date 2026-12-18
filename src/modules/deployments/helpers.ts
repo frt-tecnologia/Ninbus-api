@@ -25,6 +25,7 @@ export async function getLocalDeployment(dsId: number): Promise<LocalDeploymentR
 				targetIds: deployments.targetIds,
 				createdBy: deployments.createdBy,
 				creatorEmail: user.email,
+				canceledAt: deployments.canceledAt,
 				createdAt: deployments.createdAt,
 				updatedAt: deployments.updatedAt,
 			})

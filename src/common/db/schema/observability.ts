@@ -60,6 +60,7 @@ export const activityActionEnum = pgEnum('activity_action', [
 	'device.category_changed',
 	'deployment.created',
 	'deployment.deleted',
+	'deployment.canceled',
 	'artifact.uploaded',
 	'artifact.deleted',
 	'firmware.published',

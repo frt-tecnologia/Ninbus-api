@@ -10,6 +10,7 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { hawkbitDistributionSets } from '@common/hawkbit/client';
 import {
+	computeDeploymentStatus,
 	enrichDeployment,
 	enrichOrphanedDeployment,
 	type LocalDeploymentRecord,
@@ -180,5 +181,42 @@ describe('enrichDeployment — local DB merge', () => {
 		statsShouldThrow = true;
 		const result = await enrichDeployment(dsFixture, makeLocal());
 		expect(result.status).toBe('unknown');
+	});
+});
+
+describe('computeDeploymentStatus — cancelled by a person', () => {
+	test('mixed finished + canceled stays "canceled", not the pending fallback', () => {
+		expect(computeDeploymentStatus({ FINISHED: 1, CANCELED: 2 }, 3, { canceled: true })).toBe(
+			'canceled',
+		);
+	});
+	test('every device already installed → "completed" (cancel changed nothing)', () => {
+		expect(computeDeploymentStatus({ FINISHED: 2 }, 2, { canceled: true })).toBe('completed');
+	});
+	test('cancelled with no targets → "canceled"', () => {
+		expect(computeDeploymentStatus({}, 0, { canceled: true })).toBe('canceled');
+	});
+	test('not cancelled keeps the old rules', () => {
+		expect(computeDeploymentStatus({ FINISHED: 1, CANCELED: 2 }, 3)).toBe('pending');
+	});
+	test('orphaned record cancelled → canceled with targets counted as canceled', () => {
+		const out = enrichOrphanedDeployment({
+			id: 'x',
+			name: 'fw',
+			hawkbitDsId: 9,
+			artifactType: 'firmware-ninbus',
+			artifactName: null,
+			artifactVersion: '1.0.0',
+			artifactOriginalFile: null,
+			targetCount: 3,
+			targetIds: null,
+			createdBy: null,
+			canceledAt: new Date(1_700_000_000_000),
+			createdAt: new Date(1_690_000_000_000),
+			updatedAt: new Date(1_700_000_000_000),
+		});
+		expect(out.status).toBe('canceled');
+		expect(out.statistics.canceled).toBe(3);
+		expect(out.canceledAt).toBe(1_700_000_000_000);
 	});
 });

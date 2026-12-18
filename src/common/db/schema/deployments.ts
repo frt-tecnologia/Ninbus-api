@@ -52,6 +52,13 @@ export const deployments = pgTable(
 		 */
 		targetStatusSnapshot: jsonb('target_status_snapshot').default({}),
 		createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
+		/**
+		 * Set when the deployment was cancelled (DELETE without purge). The record,
+		 * the hawkBit Distribution Set and its artifact are kept so the deployment
+		 * stays in the history as "canceled".
+		 */
+		canceledAt: timestamp('canceled_at', { withTimezone: true }),
+		canceledBy: text('canceled_by').references(() => user.id, { onDelete: 'set null' }),
 		createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 		updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 	},

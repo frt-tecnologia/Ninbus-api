@@ -1,7 +1,8 @@
 'use client';
 /**
  * DeviceTreeTable — devices grouped by company in Arc's TreeTable, with a
- * "Sem Atribuição" group for unclaimed devices. All groups start expanded,
+ * "Sem Atribuição" group for unclaimed devices, or a flat chronological list
+ * (`grouped={false}`) with a company column. All groups start expanded,
  * default sort is "Cadastrado em" descending (hierarchy-preserving: siblings
  * sort within their parent), 100 devices per page, and the page scrolls —
  * no maxHeight, so column headers scroll with the content while the
@@ -10,13 +11,14 @@
 
 import * as React from 'react';
 import { HoverCard } from '@/components/arc/hover-card/hover-card';
+import { Pagination } from '@/components/arc/pagination/pagination';
 import {
 	collectExpandableIds,
 	TreeTable,
 	type TreeTableColumn,
 	type TreeTableRow,
 } from '@/components/arc/tree-table/tree-table';
-import { Button, Status, stamp } from '@/components/arc-app/primitives';
+import { Status, stamp } from '@/components/arc-app/primitives';
 import type { Company, Device } from '@/types/domain';
 import s from './app.module.css';
 
@@ -49,13 +51,25 @@ function treeRows(devices: Device[], companies: Company[]): TreeTableRow<Row>[] 
 	return groups.filter((g) => (g.children?.length ?? 0) > 0);
 }
 
+function flatRows(devices: Device[], companies: Company[]): TreeTableRow<Row>[] {
+	return devices.map((d) => ({
+		id: d.id,
+		data: {
+			device: d,
+			company: companies.find((c) => c.id === d.companyId)?.name ?? 'Sem Atribuição',
+		},
+	}));
+}
+
 export function DeviceTreeTable({
 	devices,
 	companies,
 	selection,
 	onSelectionChange,
 	onOpenDevice,
+	grouped = true,
 }: {
+	grouped?: boolean;
 	devices: Device[];
 	companies: Company[];
 	selection: string[];
@@ -73,7 +87,10 @@ export function DeviceTreeTable({
 		[devices],
 	);
 	const pageRows = sorted.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
-	const rows = React.useMemo(() => treeRows(pageRows, companies), [pageRows, companies]);
+	const rows = React.useMemo(
+		() => (grouped ? treeRows(pageRows, companies) : flatRows(pageRows, companies)),
+		[grouped, pageRows, companies],
+	);
 	const defaultExpanded = React.useMemo(() => collectExpandableIds(rows), [rows]);
 	const pages = Math.max(1, Math.ceil(devices.length / PAGE_SIZE));
 
@@ -106,6 +123,18 @@ export function DeviceTreeTable({
 					<span>{r.company}</span>
 				),
 		},
+		...(grouped
+			? []
+			: [
+					{
+						id: 'company',
+						header: 'Empresa',
+						width: 'minmax(0, 1.2fr)',
+						sortValue: (r: Row) => r.company,
+						cell: (r: Row) => <span>{r.company}</span>,
+						hideBelow: 640,
+					} satisfies TreeTableColumn<Row>,
+				]),
 		{
 			id: 'serialNumber',
 			header: 'Número de série',
@@ -166,9 +195,10 @@ export function DeviceTreeTable({
 	];
 
 	return (
-		<div>
+		<div className={s.collection}>
 			<TreeTable
-				label="Dispositivos por empresa"
+				key={grouped ? 'grouped' : 'flat'}
+				label={grouped ? 'Dispositivos por empresa' : 'Dispositivos'}
 				rows={rows}
 				columns={columns}
 				selectable
@@ -180,26 +210,19 @@ export function DeviceTreeTable({
 				onRowActivate={(row) => row.data.device.id && onOpenDevice(row.data.device.id)}
 				emptyState="Nenhum dispositivo registrado"
 			/>
-			{pages > 1 && (
-				<nav aria-label="Páginas de dispositivos" className={s.pageNav}>
-					<Button
-						variant="secondary"
-						onClick={() => setPage((p) => Math.max(0, p - 1))}
-						disabled={page === 0}
-					>
-						Anterior
-					</Button>
-					<span className={s.pageInfo}>
-						Página {page + 1} de {pages} · {devices.length} dispositivos
+			{devices.length > 0 && (
+				<div className={s.pagination}>
+					<span className={s.tabular}>
+						{page * PAGE_SIZE + 1}–{Math.min((page + 1) * PAGE_SIZE, devices.length)} de{' '}
+						{devices.length}
 					</span>
-					<Button
-						variant="secondary"
-						onClick={() => setPage((p) => Math.min(pages - 1, p + 1))}
-						disabled={page >= pages - 1}
-					>
-						Próxima
-					</Button>
-				</nav>
+					<Pagination
+						page={page + 1}
+						pageCount={pages}
+						onPageChange={(next) => setPage(next - 1)}
+						label="Páginas de dispositivos"
+					/>
+				</div>
 			)}
 		</div>
 	);

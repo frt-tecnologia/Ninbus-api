@@ -11,6 +11,8 @@
 import { Link2, Plus } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import * as React from 'react';
+import SegmentedControl from '@/components/arc/segmented-control/segmented-control';
+import s from '@/components/arc-app/app.module.css';
 import { ArcPageHead } from '@/components/arc-app/arc-page-head';
 import { DeviceDetails } from '@/components/arc-app/details';
 import { DeviceTreeTable } from '@/components/arc-app/device-tree';
@@ -71,6 +73,14 @@ export default function DevicesPage() {
 	const [selection, setSelection] = React.useState<string[]>([]);
 	const [form, setForm] = React.useState<DeviceForm | null>(null);
 	const [detail, setDetail] = React.useState<string | null>(search.get('detail'));
+	const view = search.get('view') === 'lista' ? 'lista' : 'empresa';
+	const setView = (value: string) => {
+		const params = new URLSearchParams(search.toString());
+		if (value === 'lista') params.set('view', 'lista');
+		else params.delete('view');
+		const qs = params.toString();
+		router.replace(qs ? `/devices?${qs}` : '/devices');
+	};
 
 	const companyList = companies.data?.data ?? [];
 	const deviceList = devices.data?.data ?? [];
@@ -101,7 +111,19 @@ export default function DevicesPage() {
 			}
 		>
 			<Guard loading={devices.loading} error={devices.error} onRetry={devices.refetch}>
+				<div className={s.viewSwitch}>
+					<SegmentedControl
+						label="Organização da lista"
+						value={view}
+						onValueChange={setView}
+						options={[
+							{ value: 'empresa', label: 'Por empresa' },
+							{ value: 'lista', label: 'Mais recentes' },
+						]}
+					/>
+				</div>
 				<DeviceTreeTable
+					grouped={view === 'empresa'}
 					devices={deviceList}
 					companies={companyList}
 					selection={selection}

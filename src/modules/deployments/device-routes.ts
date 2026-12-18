@@ -287,7 +287,7 @@ export const deploymentDeviceRoutes = withAuth(
 		},
 		{
 			auth: true,
-			companyRole: 'operator',
+			requireCapability: 'rollouts.abort',
 			params: deploymentActionParams,
 			detail: { tags: ['Deployments'], summary: 'Cancel deployment action' },
 			response: {

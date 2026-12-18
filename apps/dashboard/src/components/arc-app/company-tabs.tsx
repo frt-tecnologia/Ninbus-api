@@ -541,35 +541,131 @@ function SettingsTab({ companyId }: { companyId: string }) {
 const ROLE_ORDER: RolePolicy['role'][] = ['owner', 'manager', 'operator', 'observer'];
 
 const ROLE_HINTS: Record<RolePolicy['role'], string> = {
-	owner: 'Dono da empresa: exclusão, transferência e tudo do Gestor.',
-	manager: 'Controla a empresa: membros, configurações, frota e releases.',
-	operator: 'Opera a frota e prepara atualizações; não gerencia acesso.',
+	owner: 'Dono da empresa: tudo do Gestor e excluir a empresa.',
+	manager: 'Controla a empresa: membros, configurações, frota e artefatos.',
+	operator: 'Opera a frota e as atualizações; não gerencia acesso.',
 	observer: 'Consulta os dados, sem alterar a operação.',
 };
 
-const CAPABILITY_LABELS: Record<string, string> = {
-	'devices.read': 'Ler dispositivos',
-	'devices.write': 'Registrar e editar dispositivos',
-	'devices.delete': 'Deprovisionar dispositivos',
-	'groups.manage': 'Gerenciar grupos',
-	'members.manage': 'Gerenciar membros',
-	'atualizações.create': 'Criar atualizações',
-	'atualizações.abort': 'Abortar atualizações',
-	'atualizações.delete': 'Excluir atualizações',
-	'releases.publish': 'Publicar firmware',
-	'releases.delete': 'Excluir releases',
-	'company.settings': 'Configurações da empresa',
-	'company.delete': 'Excluir a empresa',
-	'audit.read': 'Ler auditoria',
-};
+interface CapabilityInfo {
+	key: string;
+	label: string;
+	description: string;
+	/** Not checked by any API route yet: shown so nobody relies on it. */
+	notEnforced?: string;
+}
 
-const OVERRIDE_LABELS = {
-	default: 'Padrão',
-	allow: 'Permitir sempre',
-	deny: 'Negar sempre',
-} as const;
+/** Keys must match the API (src/common/auth/capabilities.ts). */
+const CAPABILITY_GROUPS: { title: string; items: CapabilityInfo[] }[] = [
+	{
+		title: 'Dispositivos',
+		items: [
+			{
+				key: 'devices.read',
+				label: 'Ver dispositivos',
+				description: 'Lista, detalhes, status e histórico de conexão.',
+				notEnforced: 'Consultas não são bloqueadas: todo membro vê os dispositivos.',
+			},
+			{
+				key: 'devices.write',
+				label: 'Registrar e editar dispositivos',
+				description: 'Cadastrar, renomear, vincular e trocar os grupos de um dispositivo.',
+			},
+			{
+				key: 'devices.delete',
+				label: 'Excluir dispositivos',
+				description: 'Remove o dispositivo da empresa.',
+			},
+		],
+	},
+	{
+		title: 'Grupos',
+		items: [
+			{
+				key: 'groups.manage',
+				label: 'Gerenciar grupos',
+				description: 'Criar, editar e excluir grupos e escolher seus dispositivos.',
+			},
+		],
+	},
+	{
+		title: 'Atualizações',
+		items: [
+			{
+				key: 'rollouts.create',
+				label: 'Criar atualizações',
+				description: 'Enviar e editar artefatos, criar atualizações e disparar firmware.',
+			},
+			{
+				key: 'rollouts.abort',
+				label: 'Cancelar atualizações',
+				description:
+					'Cancelar uma atualização em andamento ou só a de um dispositivo. Ela continua no histórico.',
+			},
+			{
+				key: 'rollouts.delete',
+				label: 'Excluir atualizações do histórico',
+				description: 'Apagar uma atualização de vez. Exige também cancelar atualizações.',
+			},
+		],
+	},
+	{
+		title: 'Artefatos e firmware',
+		items: [
+			{
+				key: 'releases.delete',
+				label: 'Excluir artefatos',
+				description: 'Remover um artefato que nenhuma atualização ativa está usando.',
+			},
+			{
+				key: 'releases.publish',
+				label: 'Publicar firmware',
+				description: 'Publicar versões de firmware para a frota.',
+				notEnforced: 'Hoje só a fábrica publica firmware; esta permissão ainda não tem efeito.',
+			},
+		],
+	},
+	{
+		title: 'Empresa',
+		items: [
+			{
+				key: 'members.manage',
+				label: 'Gerenciar membros',
+				description: 'Convidar, mudar cargo, remover membros e revogar convites pendentes.',
+			},
+			{
+				key: 'company.settings',
+				label: 'Configurações da empresa',
+				description: 'Editar o nome e os dados da empresa.',
+			},
+			{
+				key: 'company.delete',
+				label: 'Excluir a empresa',
+				description: 'Remove a empresa e todos os seus dados.',
+			},
+		],
+	},
+	{
+		title: 'Auditoria',
+		items: [
+			{
+				key: 'audit.read',
+				label: 'Ver auditoria',
+				description: 'Histórico de ações feitas na empresa.',
+				notEnforced: 'Consultas não são bloqueadas: todo membro vê a atividade.',
+			},
+		],
+	},
+];
 
-type OverrideState = keyof typeof OVERRIDE_LABELS;
+type OverrideState = 'default' | 'allow' | 'deny';
+
+const overrideOf = (policy: RolePolicy, capability: string): OverrideState =>
+	policy.overrides[capability] === true
+		? 'allow'
+		: policy.overrides[capability] === false
+			? 'deny'
+			: 'default';
 
 function PermissionsTab({ companyId }: { companyId: string }) {
 	const policies = useQuery(
@@ -578,15 +674,19 @@ function PermissionsTab({ companyId }: { companyId: string }) {
 	);
 	const byRole = new Map((policies.data?.data ?? []).map((p) => [p.role, p]));
 	const [saving, setSaving] = React.useState<string | null>(null);
+	const [error, setError] = React.useState<string | null>(null);
 
 	const setState = async (policy: RolePolicy, capability: string, next: OverrideState) => {
 		const overrides = { ...policy.overrides };
 		if (next === 'default') delete overrides[capability];
 		else overrides[capability] = next === 'allow';
 		setSaving(`${policy.role}:${capability}`);
+		setError(null);
 		try {
 			await rolePolicyService.save(companyId, policy.role, overrides);
 			policies.refetch();
+		} catch (e) {
+			setError(e instanceof Error ? e.message : 'Não foi possível salvar a permissão.');
 		} finally {
 			setSaving(null);
 		}
@@ -596,65 +696,98 @@ function PermissionsTab({ companyId }: { companyId: string }) {
 		return <Panel title="Permissões">Carregando matriz…</Panel>;
 	}
 
+	const roles = ROLE_ORDER.map((role) => byRole.get(role)).filter(
+		(p): p is RolePolicy => p !== undefined,
+	);
+
 	return (
-		<div className={s.formStack}>
-			<p className={s.footnote}>
-				Padrão usa as permissões do cargo. Permitir e negar valem para esta empresa.
-			</p>
-			<div className={s.permissionsGrid}>
-				{ROLE_ORDER.map((role) => {
-					const policy = byRole.get(role);
-					if (!policy) return null;
-					const dirtyCount = Object.keys(policy.overrides).length;
-					return (
-						<Panel
-							key={role}
-							title={
-								roleLabel(role) +
-								(dirtyCount ? ` · ${dirtyCount} exceç${dirtyCount === 1 ? 'ão' : 'ões'}` : '')
-							}
-							description={ROLE_HINTS[role]}
-						>
-							<ul className={s.permissionList}>
-								{Object.keys(CAPABILITY_LABELS).map((capability) => {
-									const state: OverrideState =
-										policy.overrides[capability] === true
-											? 'allow'
-											: policy.overrides[capability] === false
-												? 'deny'
-												: 'default';
-									const effective = policy.effective.includes(capability);
-									return (
-										<li key={capability} className={s.permissionRow}>
-											<div className={s.permissionMeta}>
-												<span>{CAPABILITY_LABELS[capability]}</span>
+		<Panel
+			title="Permissões por cargo"
+			description="Padrão segue o cargo. Permitir e Negar são exceções que valem só para esta empresa e são aplicadas pela API em todas as ações."
+		>
+			{error ? (
+				<p className={s.permissionError} role="alert">
+					{error}
+				</p>
+			) : null}
+			<div className={s.permissionMatrixWrap}>
+				<table className={s.permissionMatrix}>
+					<thead>
+						<tr>
+							<th scope="col">Permissão</th>
+							{roles.map((policy) => {
+								const exceptions = Object.keys(policy.overrides).length;
+								return (
+									<th key={policy.role} scope="col">
+										<span className={s.permissionRoleName}>{roleLabel(policy.role)}</span>
+										<span className={s.permissionRoleHint}>{ROLE_HINTS[policy.role]}</span>
+										{exceptions ? (
+											<span className={s.permissionRoleExceptions}>
+												{exceptions} exceç{exceptions === 1 ? 'ão' : 'ões'}
+											</span>
+										) : null}
+									</th>
+								);
+							})}
+						</tr>
+					</thead>
+					{CAPABILITY_GROUPS.map((group) => (
+						<tbody key={group.title}>
+							<tr className={s.permissionGroupRow}>
+								<th scope="rowgroup" colSpan={roles.length + 1}>
+									{group.title}
+								</th>
+							</tr>
+							{group.items.map((item) => (
+								<tr key={item.key}>
+									<th scope="row" className={s.permissionCapability}>
+										<span className={s.permissionLabel}>{item.label}</span>
+										<span className={s.permissionDescription}>{item.description}</span>
+										{item.notEnforced ? (
+											<span className={s.permissionNote}>{item.notEnforced}</span>
+										) : null}
+									</th>
+									{roles.map((policy) => {
+										const state = overrideOf(policy, item.key);
+										const effective = policy.effective.includes(item.key);
+										const byDefault = policy.defaults.includes(item.key);
+										const busy = saving === `${policy.role}:${item.key}`;
+										return (
+											<td
+												key={policy.role}
+												data-role={roleLabel(policy.role)}
+												className={
+													state === 'default' ? s.permissionCell : s.permissionCellException
+												}
+											>
+												<select
+													className={s.permissionSelect}
+													value={state}
+													disabled={busy}
+													aria-label={`${item.label} — ${roleLabel(policy.role)}`}
+													onChange={(e) =>
+														setState(policy, item.key, e.target.value as OverrideState)
+													}
+												>
+													<option value="default">
+														Padrão ({byDefault ? 'permitido' : 'negado'})
+													</option>
+													<option value="allow">Permitir</option>
+													<option value="deny">Negar</option>
+												</select>
 												<span className={effective ? s.permissionOn : s.permissionOff}>
-													{effective ? 'permitido' : 'negado'}
+													{busy ? 'salvando…' : effective ? 'permitido' : 'negado'}
 												</span>
-											</div>
-											<div className={s.permissionControls}>
-												{(['default', 'allow', 'deny'] as const).map((option) => (
-													<Button
-														key={option}
-														variant={state === option ? 'primary' : 'secondary'}
-														size="sm"
-														aria-pressed={state === option}
-														disabled={saving === `${role}:${capability}`}
-														onClick={() => setState(policy, capability, option)}
-													>
-														{OVERRIDE_LABELS[option]}
-													</Button>
-												))}
-											</div>
-										</li>
-									);
-								})}
-							</ul>
-						</Panel>
-					);
-				})}
+											</td>
+										);
+									})}
+								</tr>
+							))}
+						</tbody>
+					))}
+				</table>
 			</div>
-		</div>
+		</Panel>
 	);
 }
 // ── Connectivity + Activity ────────────────────────────────────────────

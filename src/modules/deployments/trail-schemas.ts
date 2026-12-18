@@ -20,7 +20,10 @@ export const TargetActionStatusSchema = t.Object({
 export const TargetDeploymentStatusSchema = t.Object({
 	controllerId: t.String(),
 	name: t.String(),
+	/** Device's CURRENT hawkBit state (in_sync = nothing pending), not this deployment's result. */
 	updateStatus: t.String(),
+	/** Result of THIS deployment on the device: installed | failed | canceled | in_progress | pending | unknown. */
+	outcome: t.Optional(t.String()),
 	action: t.Nullable(TargetActionStatusSchema),
 });
 

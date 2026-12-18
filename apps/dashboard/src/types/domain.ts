@@ -171,7 +171,10 @@ export interface TargetActionStatus {
 export interface TargetDeploymentStatus {
 	controllerId: string;
 	name: string;
+	/** Device's CURRENT state (in_sync = nothing pending), not this deployment's result. */
 	updateStatus: string;
+	/** Result of THIS deployment on the device. */
+	outcome?: 'installed' | 'failed' | 'canceled' | 'in_progress' | 'pending' | 'unknown';
 	action: TargetActionStatus | null;
 }
 

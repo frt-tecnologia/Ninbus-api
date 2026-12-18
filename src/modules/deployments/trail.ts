@@ -13,7 +13,7 @@ import type { DeploymentPhase, EnrichedActionStatus } from '@common/types/deploy
 import { enrichActionStatus, getLatestProgress } from '@common/types/deployment-status-helpers';
 import { eq } from 'drizzle-orm';
 import { getSnapshot } from './snapshot';
-import { resolveActionStatus } from './trail-helpers';
+import { type DeploymentOutcome, resolveActionStatus, resolveDeviceOutcome } from './trail-helpers';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -23,7 +23,11 @@ import { resolveActionStatus } from './trail-helpers';
 export interface TargetDeploymentStatus {
 	controllerId: string;
 	name: string;
+	/** The device's CURRENT hawkBit state (in_sync = nothing pending). NOT this
+	 *  deployment's result: read `outcome` for that. */
 	updateStatus: string;
+	/** What happened to this device in THIS deployment. */
+	outcome: DeploymentOutcome;
 	/** The action for this DS (null if target was never assigned or action was cleaned up). */
 	action: {
 		id: number;
@@ -78,12 +82,14 @@ export async function getDeploymentTargetStatuses(
 ): Promise<{ content: TargetDeploymentStatus[]; total: number }> {
 	// 1. Resolve target IDs: local DB first (historical truth), fallback to hawkBit current.
 	let controllerIds: string[] | null = null;
+	let deploymentCanceled = false;
 	try {
 		const [local] = await db
-			.select({ targetIds: deployments.targetIds })
+			.select({ targetIds: deployments.targetIds, canceledAt: deployments.canceledAt })
 			.from(deployments)
 			.where(eq(deployments.hawkbitDsId, dsId))
 			.limit(1);
+		deploymentCanceled = !!local?.canceledAt;
 		if (local?.targetIds) {
 			try {
 				const parsed = JSON.parse(local.targetIds);
@@ -138,11 +144,8 @@ export async function getDeploymentTargetStatuses(
 			// cancelled devices visible in old deployments.
 			const frozenEntry = snapshot[controllerId];
 			if (frozenEntry?.frozen) {
-				return {
-					controllerId,
-					name: frozenEntry.name ?? name,
-					updateStatus,
-					action: {
+				const resolved = resolveDeviceOutcome(
+					{
 						id: frozenEntry.actionId ?? 0,
 						type: frozenEntry.actionType ?? 'update',
 						active: false,
@@ -151,6 +154,14 @@ export async function getDeploymentTargetStatuses(
 						progress: null,
 						message: frozenEntry.finalStatus ?? frozenEntry.phase,
 					},
+					deploymentCanceled,
+				);
+				return {
+					controllerId,
+					name: frozenEntry.name ?? name,
+					updateStatus,
+					outcome: resolved.outcome,
+					action: resolved.action as TargetDeploymentStatus['action'],
 				};
 			}
 
@@ -172,7 +183,14 @@ export async function getDeploymentTargetStatuses(
 					err?.message ?? 'unknown',
 				);
 			}
-			return { controllerId, name, updateStatus, action: actionInfo };
+			const resolved = resolveDeviceOutcome(actionInfo, deploymentCanceled);
+			return {
+				controllerId,
+				name,
+				updateStatus,
+				outcome: resolved.outcome,
+				action: resolved.action as TargetDeploymentStatus['action'],
+			};
 		}),
 	);
 	return { content: result, total };

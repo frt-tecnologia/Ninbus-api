@@ -20,12 +20,22 @@ import {
 import { appLogger } from '@common/logger';
 import { eq } from 'drizzle-orm';
 import { forceCloseActiveActions, forceCloseCancelActions } from './actions';
+import { type BusyTarget, DeploymentTargetBusyError } from './errors';
+import { findInFlightActions } from './in-flight';
 
 export interface DeployAuditOverrides {
 	/** Display name recorded in the audit trail (defaults: resolve from `artifacts`). */
 	artifactName?: string;
 	/** Original filename recorded in the audit trail. */
 	artifactOriginalFile?: string | null;
+}
+
+export interface DeployOptions {
+	/**
+	 * Replace actions the devices are executing. Default false: the deploy is
+	 * rejected with DeploymentTargetBusyError (→ 409) and nothing is created.
+	 */
+	supersede?: boolean;
 }
 
 /** A Software Module reference — only id/name/version are needed to deploy. */
@@ -59,6 +69,7 @@ export async function deploySoftwareModuleToTargets(
 	deploymentName: string,
 	targetIds: string[],
 	audit?: DeployAuditOverrides,
+	options?: DeployOptions,
 ) {
 	if (targetIds.length === 0) {
 		throw new Error('No eligible devices found for deployment');
@@ -69,6 +80,31 @@ export async function deploySoftwareModuleToTargets(
 	if (!smHasArtifacts) {
 		throw new Error(
 			`Software Module "${sm.name}" (#${sm.id}) has no artifacts (binary files). Upload the artifact file first. DDI will not offer deploymentBase for an incomplete DS.`,
+		);
+	}
+
+	// Guard BEFORE creating the DS: a rejected deploy must leave nothing behind.
+	const inFlight = await findInFlightActions(targetIds);
+	const superseded: BusyTarget[] = inFlight.map(({ targetId, actionId, status }) => ({
+		targetId,
+		actionId,
+		status,
+	}));
+	if (superseded.length > 0 && !options?.supersede) {
+		appLogger.info(
+			'[DEPLOY] Rejected "%s": %d target(s) executing an action: %s',
+			deploymentName,
+			superseded.length,
+			superseded.map((b) => `${b.targetId}#${b.actionId}(${b.status})`).join(', '),
+		);
+		throw new DeploymentTargetBusyError(superseded);
+	}
+	if (superseded.length > 0) {
+		appLogger.warn(
+			'[DEPLOY] Superseding %d in-flight action(s) for "%s": %s',
+			superseded.length,
+			deploymentName,
+			superseded.map((b) => `${b.targetId}#${b.actionId}(${b.status})`).join(', '),
 		);
 	}
 	const dsType = await getOrCreateDistributionSetType(artifactType as any);
@@ -180,5 +216,7 @@ export async function deploySoftwareModuleToTargets(
 		smName: sm.name,
 		verified: verifiedCount,
 		failed: failedTargets.length,
+		/** In-flight actions force-closed because the caller passed supersede. */
+		superseded,
 	};
 }

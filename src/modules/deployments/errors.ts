@@ -20,6 +20,30 @@ export class DeploymentNotFoundError extends Error {
 	}
 }
 
+/** A target the device is executing (see ./in-flight). */
+export interface BusyTarget {
+	targetId: string;
+	actionId: number;
+	status: string;
+}
+
+/**
+ * Thrown when a new deployment would force-close an action a device is
+ * executing. Routes answer 409 with `busyTargets`; the client may retry
+ * with `supersede: true` after the user confirms.
+ */
+export class DeploymentTargetBusyError extends Error {
+	readonly code = 'TARGET_BUSY';
+	constructor(public readonly busyTargets: BusyTarget[]) {
+		super(
+			busyTargets.length === 1
+				? `O dispositivo ${busyTargets[0]!.targetId} está aplicando uma atualização (ação #${busyTargets[0]!.actionId}). Aguarde terminar ou reenvie com supersede=true para substituí-la.`
+				: `${busyTargets.length} dispositivos estão aplicando uma atualização. Aguarde terminar ou reenvie com supersede=true para substituí-las.`,
+		);
+		this.name = 'DeploymentTargetBusyError';
+	}
+}
+
 /** HTTP status text for a status code (for ErrorResponse bodies). */
 function statusText(status: number): string {
 	switch (status) {

@@ -11,9 +11,16 @@ import { hawkbitDistributionSets, hawkbitTargets } from '@common/hawkbit/client'
 import { appLogger } from '@common/logger';
 import type { DeploymentPhase, EnrichedActionStatus } from '@common/types/deployment-status';
 import { enrichActionStatus, getLatestProgress } from '@common/types/deployment-status-helpers';
+import { diagnoseOtaAction, type OtaDiagnostic } from '@common/types/ota-diagnostics';
+import { hexToDisplay } from '@common/utils/serial-number';
 import { eq } from 'drizzle-orm';
 import { getSnapshot } from './snapshot';
-import { type DeploymentOutcome, resolveActionStatus, resolveDeviceOutcome } from './trail-helpers';
+import {
+	type DeploymentOutcome,
+	findTargetActionId,
+	resolveActionStatus,
+	resolveDeviceOutcome,
+} from './trail-helpers';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -22,6 +29,8 @@ import { type DeploymentOutcome, resolveActionStatus, resolveDeviceOutcome } fro
 /** Single target's deployment status within a specific DS. */
 export interface TargetDeploymentStatus {
 	controllerId: string;
+	/** Nominal serial shown to people (e.g. "26.C.15.001.03414"); controllerId is the hawkBit HEX. */
+	serialDisplay: string;
 	name: string;
 	/** The device's CURRENT hawkBit state (in_sync = nothing pending). NOT this
 	 *  deployment's result: read `outcome` for that. */
@@ -39,14 +48,17 @@ export interface TargetDeploymentStatus {
 		phase: DeploymentPhase;
 		/** Latest download progress (0-100) or null. */
 		progress: number | null;
-		/** Primary message from latest status entry. */
+		/** Primary message from latest status entry (pt-BR diagnostic text when present). */
 		message: string;
+		/** Why the device is stuck/failed — stable code for clients to localize. */
+		diagnostic?: OtaDiagnostic;
 	} | null;
 }
 
 /** Full status trail for a target — the timeline of all status entries. */
 export interface TargetStatusTrail {
 	controllerId: string;
+	serialDisplay: string;
 	name: string;
 	actionId: number;
 	actionType: string;
@@ -55,6 +67,7 @@ export interface TargetStatusTrail {
 	phase: DeploymentPhase;
 	progress: number | null;
 	currentMessage: string;
+	diagnostic?: OtaDiagnostic;
 	/** Chronological timeline (oldest → newest) of enriched status entries. */
 	trail: EnrichedActionStatus[];
 }
@@ -158,6 +171,7 @@ export async function getDeploymentTargetStatuses(
 				);
 				return {
 					controllerId,
+					serialDisplay: hexToDisplay(controllerId),
 					name: frozenEntry.name ?? name,
 					updateStatus,
 					outcome: resolved.outcome,
@@ -186,6 +200,7 @@ export async function getDeploymentTargetStatuses(
 			const resolved = resolveDeviceOutcome(actionInfo, deploymentCanceled);
 			return {
 				controllerId,
+				serialDisplay: hexToDisplay(controllerId),
 				name,
 				updateStatus,
 				outcome: resolved.outcome,
@@ -204,23 +219,21 @@ export async function getDeploymentTargetStatuses(
  * Get the full status trail (timeline) for a specific target's action.
  * Returns enriched entries with phase, progress, and display message.
  *
- * If actionId is not provided, finds the latest update action for the target.
+ * If actionId is not provided, finds the target's update action of deployment
+ * `dsId` — or, without dsId, its latest update action.
  */
 export async function getTargetStatusTrail(
 	controllerId: string,
 	actionId?: number,
+	dsId?: number,
 ): Promise<TargetStatusTrail | null> {
 	let targetActionId = actionId;
 
-	// If no actionId, find the latest update action
+	// No actionId: the target's update action for this deployment (or its latest)
 	if (!targetActionId) {
-		const actions = await hawkbitTargets.getActions(controllerId, {
-			limit: 10,
-			sort: 'id:DESC',
-		});
-		const updateAction = actions.content.find((a) => a.type === 'update');
-		if (!updateAction) return null;
-		targetActionId = updateAction.id;
+		const found = await findTargetActionId(controllerId, dsId);
+		if (!found) return null;
+		targetActionId = found;
 	}
 
 	// Get target info for name
@@ -240,9 +253,11 @@ export async function getTargetStatusTrail(
 	const phase = latest ? enrichActionStatus(latest).phase : 'unknown';
 	const progress = getLatestProgress(statusResult.content);
 	const currentMessage = latest ? (latest.messages?.join(' ') ?? latest.type) : action.status;
+	const diagnostic = diagnoseOtaAction(statusResult.content, statusResult.total);
 
 	return {
 		controllerId: target.controllerId,
+		serialDisplay: hexToDisplay(target.controllerId),
 		name: target.name,
 		actionId: action.id,
 		actionType: action.type,
@@ -251,6 +266,7 @@ export async function getTargetStatusTrail(
 		phase,
 		progress,
 		currentMessage,
+		...(diagnostic ? { diagnostic } : {}),
 		trail,
 	};
 }

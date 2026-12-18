@@ -399,7 +399,11 @@ export default function DeploymentsPage() {
 					<RolloutDetails
 						companyId={rolloutDetail.companyId}
 						deployment={deployment}
-						openDevice={(id) => router.push(`/devices?detail=${id}`)}
+						openDevice={(controllerId) => {
+							// The deployment knows the hawkBit HEX; the device screen keys by id.
+							const d = devices.data?.data.find((x) => x.hawkbitTargetId === controllerId);
+							router.push(`/devices?detail=${d?.id ?? controllerId}`);
+						}}
 						onDone={() => {
 							setRolloutDetail(null);
 							if (search.get('detail')) router.replace('/deployments');

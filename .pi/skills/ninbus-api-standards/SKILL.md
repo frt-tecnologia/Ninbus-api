@@ -337,8 +337,9 @@ O mobile cancela a atualização por esta rota. **Decisão ratificada** (ver
 `docs/deployment-cancel-semantics.md`): o contrato externo (método, caminho,
 params, role `manager`, formato de resposta) é intocado — o mobile é cliente
 congelado — e a implementação troca de destruir → cancelar preservando
-histórico: freeze de snapshot por target (STICKY primeiro) → force-close →
-soft-delete do DS → **linha local permanece** → audit/SSE `deployment.cancelled`.
+histórico: freeze de snapshot por target (STICKY primeiro) → force-close só
+das actions abertas deste DS → **DS e linha local permanecem** (`canceledAt`)
+→ audit/SSE `deployment.cancelled`. `?purge=true` apaga DS + linha local.
 
 **Padrão — preservação de contrato de rota:** ao mudar a semântica de um endpoint
 consumido por cliente congelado, manter método+caminho+params+role+shape de
@@ -369,7 +370,8 @@ Pushado a cada ciclo de sync quando existem devices com `hawkbitUpdateStatus='pe
 ```json
 {
   "deviceId": "uuid",
-  "controllerId": "255FFFFFFFFFFFF",
+  "controllerId": "1AC1500103414FFF",
+  "serialDisplay": "26.C.15.001.03414",
   "actionId": 42,
   "latestStatus": "running",
   "phase": "downloading",
@@ -382,6 +384,32 @@ Pushado a cada ciclo de sync quando existem devices com `hawkbitUpdateStatus='pe
 `phase`: assigned → pending → downloading → downloaded → installing → installed / error / canceled
 `progress`: 0-100 (download), null (outras phases)
 
+### Identidade do dispositivo em payloads (`serialDisplay`)
+
+`controllerId`/`targetId`/`hawkbitTargetId`/`serialNumber` = HEX do hawkBit (serial
+empacotado em BCD) — só para chamadas. Todo payload de deployment que traz o HEX
+traz também `serialDisplay` (`hexToDisplay()`), e textos para pessoas (mensagens de
+erro, `entityLabel` de auditoria) usam `serialDisplay`. Nunca mostrar o HEX.
+
+### Diagnóstico OTA por dispositivo (`diagnostic`)
+
+`target-statuses`, trilha e 409 `busyTargets` trazem `diagnostic` opcional
+(`src/common/types/ota-diagnostics.ts`): `code` estável (`download_retry`,
+`waiting_controller`, `controller_not_found`, `download_exhausted`,
+`controller_apply_failed`, `staging_failed`, `artifact_invalid`,
+`firmware_not_applied`, `device_error`, `quota_near`) + `source`
+(`device` = contrato do firmware, ADR 0022 do Ninbus-v4; `inferred` = deduzido
+do histórico). Cliente localiza `code`/`reason`; `message` vira o texto pt-BR.
+Catálogo: `docs/hawkbit-status-flow-mapping.md` §11 (teste garante cobertura).
+**hawkBit deduplica `retrieved`** — espera silenciosa deixa 1 só; recomeço de
+download grava `download`+`retrieved` a cada tentativa. Quota: 1000 status por
+ação (`quotaNear` ≥ 800).
+
+**Trilha por deployment**: `…/deployments/:deploymentId/targets/:targetId/status-trail`
+escolhe a ação do target pela DS (`findTargetActionId(controllerId, dsId)`,
+FIQL `distributionSet.id==<dsId>`, validado no hawkBit 1.0.3); sem ação nessa
+DS → 404. Sem `dsId` mantém a ação de update mais recente.
+
 ### deployment.stats — Aggregate Statistics
 
 ```json
@@ -391,6 +419,10 @@ Pushado a cada ciclo de sync quando existem devices com `hawkbitUpdateStatus='pe
   "status": "in_progress"
 }
 ```
+
+Status agregado: com falha e ainda havendo target ativo (`retrieved`/`download`/
+`downloaded`/`running`/`scheduled`) → `in_progress`; `failed` só quando nada
+mais roda. Falhas parciais: `summary.failed`.
 
 ---
 

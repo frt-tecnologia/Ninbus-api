@@ -144,7 +144,18 @@ Guard: `src/modules/deployments/in-flight.ts`, run by
 | `running` / `scheduled` / `wait_for_confirmation`, no retrieved/download/downloaded in history | (never picked up) | replaced freely |
 | picked up (any other status, or that history) | last server-side activity ≤ `DEPLOY_INFLIGHT_STALE_MS` (default 15 min) | **409 `TARGET_BUSY`** + `busyTargets` |
 | picked up | older than the window (device went offline mid-apply) | replaced freely |
+| picked up, device **reported** `waiting for controller: …` (diagnostic `waiting_controller`, `source: device`) | any | replaced freely — no CAN write in flight and that firmware re-checks the action before writing |
+| picked up, controller wait only **inferred** (older firmware) | ≤ window | **409** (older firmware has no re-check) |
 | `canceling`, inactive or `cancel` type | — | ignored |
+
+Each `busyTargets[]` entry may carry a `diagnostic` (§11) so the client can say
+WHY a device is busy (e.g. `download_retry`, attempt 3).
+
+> **hawkBit dedupes `retrieved`:** a new `retrieved` entry is only recorded when
+> the previous entry is not `retrieved`. A device that waits silently (no
+> feedback) therefore leaves ONE `retrieved` and its activity goes stale; a
+> device that re-downloads writes `download` + `retrieved` on every attempt and
+> stays "recent" — that is why download loops kept returning 409.
 
 - Activity time = status `reportedAt` and action `lastModifiedAt` (server
   clocks). The status `timestamp` is device-provided (Ninbus: uptime-relative
@@ -180,7 +191,8 @@ Computed from hawkBit action statistics (counts per status type):
 | Condition | Status |
 |-----------|--------|
 | All targets `finished` | `completed` |
-| Any `error` or `warning` | `failed` |
+| Any `error`/`warning` **and** some target still `retrieved`/`download`/`downloaded`/`running`/`scheduled` | `in_progress` (partial failures in `statistics.failed`) |
+| Any `error`/`warning` and nothing left running | `failed` |
 | Any `retrieved`, `download`, `downloaded` | `in_progress` |
 | All `running` or `scheduled` | `pending` |
 | All `canceled` or `canceling` | `canceled` |
@@ -274,3 +286,57 @@ Each uploaded firmware gets a unique SHA1, so CloudFront caches it under a new
 key with no collision or invalidation needed. The device follows the
 CloudFront URL transparently — it does not know or care that the bytes are
 firmware-ninbus vs NFX.
+
+## 11. OTA diagnostics — why a device is stuck or failed (catalog for clients)
+
+Pure module `src/common/types/ota-diagnostics.ts`. Returned as the optional
+`diagnostic` object on `GET …/deployments/:id/target-statuses` (`data[].action.diagnostic`),
+on the single trail (`data.diagnostic`) and on 409 `busyTargets[].diagnostic`.
+When present, `action.message` is its pt-BR text (fallback only — **clients
+localize `code` + `reason`**). Absent field = nothing to explain.
+
+| Field | Meaning |
+|---|---|
+| `code` | one of the codes below (stable) |
+| `source` | `device` = the firmware reported it (Ninbus-v4 ADR 0022 contract); `inferred` = deduced from the status history |
+| `reason` | `waiting_controller`: `not_detected` · `connect_failed` · `bench_mode`. `staging_failed`: `format` · `open` · `reopen` · `write` · `close` · `init` · `finish` · `invalid` |
+| `attempt` | attempt number (retry) or attempts spent (exhausted) |
+| `errorCode` | device error code (negative errno, e.g. `-116` = timeout) |
+| `bytesReceived` / `bytesTotal` | where the previous download stopped |
+| `since` | server time (ms) when the condition was seen |
+| `statusEntries` / `quotaNear` | hawkBit status entries of the action; `quotaNear` at ≥ 800 of the 1000 quota |
+| `deviceMessage` | raw device text (never show untranslated to end users) |
+
+**Device identity on screen:** `controllerId`/`targetId` is the hawkBit HEX id
+(BCD-packed serial) — use it in API calls only. Every deployment payload that
+carries it also carries `serialDisplay` (nominal serial, `AA.M.PP.SSS.NNNNN`,
+`hexToDisplay()` in `src/common/utils/serial-number.ts`), which is what people see.
+
+| `code` | Terminal? | Device message (exact, case-insensitive prefix) | Inference (older firmware) | `outcome` | pt-BR fallback |
+|---|---|---|---|---|---|
+| `download_retry` | no | `downloading artifact (attempt N, last rc=R at X/Y B)` | a `retrieved` newer than a `download`/`downloaded` entry, or ≥ 2 `downloading artifact` | `in_progress` | Baixando novamente · tentativa N (a anterior parou em P%) |
+| `waiting_controller` | no | `waiting for controller: <not detected\|connect failed\|bench mode> (attempt N)` | a `retrieved` newer than `processing artifact` | `in_progress` | Aguardando o controlador no CAN (motivo) · tentativa N |
+| `controller_not_found` | yes | `controller not found after N attempts (H h)` | — | `failed` | Controlador não encontrado após N tentativas |
+| `download_exhausted` | yes | `download failed after N attempts (last rc=R)` | — | `failed` | Download falhou após N tentativas |
+| `controller_apply_failed` | yes | `controller apply failed` | — | `failed` | O controlador não confirmou a atualização |
+| `staging_failed` | yes | `staging <step> failed rc=R part=P` (legacy: `staging <step> falhou`, `caminho staging invalido`) | — | `failed` | Falha na memória do dispositivo ao preparar a atualização (step) |
+| `artifact_invalid` | yes | `sha256 mismatch` · `sha256 hex invalida` · `artefato TAR invalido` · `stream fora de ordem` · `unknown artifact type` | — | `failed` | Arquivo de atualização inválido ou corrompido |
+| `firmware_not_applied` | yes | `firmware was not applied by bootloader` | — | `failed` | O bootloader não aplicou o novo firmware |
+| `device_error` | yes | any other `closed`+failure text | — | `failed` | Erro do dispositivo: <texto> |
+| `quota_near` | no | — | action has ≥ 800 status entries and nothing else to explain | (phase) | Histórico de status perto do limite do servidor (N de 1000) |
+
+Example (`target-statuses`, device waiting for its controller):
+
+```json
+{
+  "controllerId": "1AC1500103414FFF",
+  "serialDisplay": "26.C.15.001.03414",
+  "outcome": "in_progress",
+  "action": {
+    "id": 1210, "type": "update", "active": true, "status": "running",
+    "phase": "pending", "progress": 100,
+    "message": "Aguardando o controlador no CAN (controlador não detectado) · tentativa 3",
+    "diagnostic": { "code": "waiting_controller", "source": "device", "reason": "not_detected", "attempt": 3, "since": 1797557956000 }
+  }
+}
+```

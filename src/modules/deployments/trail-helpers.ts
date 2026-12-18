@@ -6,6 +6,12 @@
  */
 import { hawkbitTargets } from '@common/hawkbit/client';
 import { enrichActionStatus, getLatestProgress } from '@common/types/deployment-status-helpers';
+import {
+	ACTIVE_OTA_DIAGNOSTICS,
+	describeOtaDiagnostic,
+	diagnoseOtaAction,
+	type OtaDiagnostic,
+} from '@common/types/ota-diagnostics';
 
 /** Shape of the per-target action block returned by the trail endpoints. */
 export interface TargetActionInfo {
@@ -17,6 +23,25 @@ export interface TargetActionInfo {
 	phase: string;
 	progress: number | null;
 	message: string;
+	/** Why the device is stuck/failed (stable code for clients to localize). */
+	diagnostic?: OtaDiagnostic;
+}
+
+/**
+ * Id of the target's update action for deployment `dsId` (falls back to any
+ * action of that DS); without dsId, its latest update action. Null when none.
+ */
+export async function findTargetActionId(
+	controllerId: string,
+	dsId?: number,
+): Promise<number | null> {
+	const actions = await hawkbitTargets.getActions(controllerId, {
+		...(dsId ? { q: `distributionSet.id==${dsId}` } : {}),
+		limit: 10,
+		sort: 'id:DESC',
+	});
+	const update = actions.content.find((a) => a.type === 'update');
+	return (update ?? (dsId ? actions.content[0] : undefined))?.id ?? null;
 }
 
 /**
@@ -36,6 +61,10 @@ export async function resolveActionStatus(
 		if (latest) {
 			const enriched = enrichActionStatus(latest);
 			const progress = getLatestProgress(statusList.content);
+			const diagnostic =
+				action.active || latest.type === 'error' || latest.type === 'warning'
+					? diagnoseOtaAction(statusList.content, statusList.total)
+					: null;
 			return {
 				id: action.id,
 				type: action.type,
@@ -44,7 +73,8 @@ export async function resolveActionStatus(
 				createdAt: action.createdAt,
 				phase: enriched.phase,
 				progress,
-				message: enriched.displayMessage,
+				message: diagnostic ? describeOtaDiagnostic(diagnostic) : enriched.displayMessage,
+				...(diagnostic ? { diagnostic } : {}),
 			};
 		}
 	} catch {
@@ -95,11 +125,14 @@ interface OutcomeAction {
 	phase: string;
 	progress: number | null;
 	message: string;
+	diagnostic?: OtaDiagnostic;
 }
 
 /** Outcome from the per-device action (snapshot or hawkBit), before cancellation. */
 export function outcomeOfAction(action: OutcomeAction | null): DeploymentOutcome {
 	if (!action) return 'unknown';
+	// A device retrying or waiting for its controller IS working on it.
+	if (action.diagnostic && ACTIVE_OTA_DIAGNOSTICS.has(action.diagnostic.code)) return 'in_progress';
 	switch (action.phase) {
 		case 'installed':
 			return 'installed';

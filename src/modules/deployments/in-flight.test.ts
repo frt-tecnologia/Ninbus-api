@@ -44,6 +44,47 @@ describe('isActionInFlight', () => {
 		expect(v.lastActivityAt).toBe(NOW - 5_000);
 	});
 
+	test('device REPORTED waiting for its controller → replaceable at once, with diagnostic', () => {
+		const history = [
+			{ type: 'retrieved' as const, reportedAt: NOW - 1_000, messages: ['Update Server: x'] },
+			{
+				type: 'running' as const,
+				reportedAt: NOW - 2_000,
+				messages: ['waiting for controller: not detected (attempt 2)'],
+			},
+			{ type: 'running' as const, reportedAt: NOW - 60_000, messages: ['processing artifact'] },
+		];
+		const v = isActionInFlight(update('retrieved'), history, NOW, STALE);
+		expect(v.inFlight).toBe(false);
+		expect(v.diagnostic).toMatchObject({
+			code: 'waiting_controller',
+			source: 'device',
+			reason: 'not_detected',
+		});
+	});
+
+	test('INFERRED controller wait (older firmware) keeps the staleness rule', () => {
+		const history = [
+			{ type: 'retrieved' as const, reportedAt: NOW - 1_000, messages: ['Update Server: x'] },
+			{ type: 'running' as const, reportedAt: NOW - 2_000, messages: ['processing artifact'] },
+		];
+		const v = isActionInFlight(update('retrieved'), history, NOW, STALE);
+		expect(v.inFlight).toBe(true);
+		expect(v.diagnostic).toMatchObject({ code: 'waiting_controller', source: 'inferred' });
+	});
+
+	test('download retry loop stays in flight and explains why', () => {
+		const history = [
+			{ type: 'retrieved' as const, reportedAt: NOW - 1_000, messages: ['Update Server: x'] },
+			{ type: 'download' as const, reportedAt: NOW - 90_000, messages: ['downloading artifact'] },
+			{ type: 'retrieved' as const, reportedAt: NOW - 91_000, messages: ['Update Server: x'] },
+			{ type: 'download' as const, reportedAt: NOW - 200_000, messages: ['downloading artifact'] },
+		];
+		const v = isActionInFlight(update('retrieved'), history, NOW, STALE);
+		expect(v.inFlight).toBe(true);
+		expect(v.diagnostic).toMatchObject({ code: 'download_retry', attempt: 3 });
+	});
+
 	test('running never retrieved by the device → replaceable', () => {
 		const history = [{ type: 'running' as const, reportedAt: NOW - 1_000 }];
 		expect(isActionInFlight(update('running'), history, NOW, STALE).inFlight).toBe(false);
@@ -228,14 +269,45 @@ describe('deploySoftwareModuleToTargets guard', () => {
 		expect(error).toBeInstanceOf(DeploymentTargetBusyError);
 		expect(error.code).toBe('TARGET_BUSY');
 		expect(error.busyTargets).toEqual([
-			{ targetId: '1AC1500103414FFF', actionId: 1110, status: 'retrieved' },
+			{
+				targetId: '1AC1500103414FFF',
+				serialDisplay: '26.C.15.001.03414',
+				actionId: 1110,
+				status: 'retrieved',
+			},
 		]);
+		expect(error.message).toContain('O dispositivo 26.C.15.001.03414 está');
 		expect(pastGuard).toBe(0);
 		expect(forceClosed).toEqual([]);
 	});
 
 	test('supersede=true → guard lets the deploy proceed', async () => {
 		const error = await deploy({ supersede: true }).catch((e) => e);
+		expect(error.message).toBe('STOP_AFTER_GUARD');
+		expect(pastGuard).toBe(1);
+	});
+
+	test('409 carries the diagnostic of a target stuck re-downloading', async () => {
+		historyByAction[1110] = [
+			{ type: 'retrieved', reportedAt: Date.now() - 5_000, messages: ['Update Server: x'] },
+			{ type: 'download', reportedAt: Date.now() - 60_000, messages: ['downloading artifact'] },
+		];
+		const error = await deploy().catch((e) => e);
+		expect(error).toBeInstanceOf(DeploymentTargetBusyError);
+		expect(error.busyTargets[0].diagnostic).toMatchObject({ code: 'download_retry', attempt: 2 });
+		expect(error.message).toContain('Baixando novamente · tentativa 2');
+	});
+
+	test('target that REPORTED waiting for its controller → proceeds without supersede', async () => {
+		historyByAction[1110] = [
+			{ type: 'retrieved', reportedAt: Date.now() - 5_000, messages: ['Update Server: x'] },
+			{
+				type: 'running',
+				reportedAt: Date.now() - 6_000,
+				messages: ['waiting for controller: not detected (attempt 1)'],
+			},
+		];
+		const error = await deploy().catch((e) => e);
 		expect(error.message).toBe('STOP_AFTER_GUARD');
 		expect(pastGuard).toBe(1);
 	});

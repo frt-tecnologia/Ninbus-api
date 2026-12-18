@@ -446,6 +446,28 @@ describe('computeDeploymentStatus', () => {
 		expect(computeDeploymentStatus({ FINISHED: 4, ERROR: 1, total: 5 }, 5)).toBe('failed');
 	});
 
+	test('stays in_progress while other devices are still working despite a failure', () => {
+		// Incident "POS" 18/12: 8 installed, 1 error, 16 still retrying → not "Falhou".
+		expect(computeDeploymentStatus({ FINISHED: 8, ERROR: 1, RETRIEVED: 16, total: 25 }, 25)).toBe(
+			'in_progress',
+		);
+		expect(computeDeploymentStatus({ FINISHED: 2, ERROR: 1, DOWNLOAD: 1, total: 4 }, 4)).toBe(
+			'in_progress',
+		);
+	});
+
+	test('a failure with devices still running or scheduled stays in_progress', () => {
+		// `running` = assigned or "processing artifact" (proceeding feedback).
+		expect(computeDeploymentStatus({ ERROR: 1, RUNNING: 3, total: 4 }, 4)).toBe('in_progress');
+		expect(computeDeploymentStatus({ WARNING: 1, SCHEDULED: 1, total: 2 }, 2)).toBe('in_progress');
+	});
+
+	test('failed once nothing is left running (errors + finished/canceled only)', () => {
+		expect(computeDeploymentStatus({ FINISHED: 3, ERROR: 1, CANCELED: 1, total: 5 }, 5)).toBe(
+			'failed',
+		);
+	});
+
 	test('returns failed for warning', () => {
 		expect(computeDeploymentStatus({ FINISHED: 4, WARNING: 1, total: 5 }, 5)).toBe('failed');
 	});

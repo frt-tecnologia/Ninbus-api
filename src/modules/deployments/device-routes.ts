@@ -6,6 +6,7 @@ import { hawkbitConfig } from '@common/config/hawkbit';
 import { hawkbitTargets } from '@common/hawkbit/client';
 import { appLogger } from '@common/logger';
 import { withAuth } from '@common/middleware/auth-guard';
+import { hexToDisplay } from '@common/utils/serial-number';
 import {
 	ActionStatusListResponseSchema,
 	DeploymentStatisticsResponseSchema,
@@ -118,7 +119,11 @@ export const deploymentDeviceRoutes = withAuth(
 		async ({ params, set }) => {
 			try {
 				await service.requireDeploymentOwnership(params.companyId, Number(params.deploymentId));
-				const trail = await service.getTargetStatusTrail(params.targetId);
+				const trail = await service.getTargetStatusTrail(
+					params.targetId,
+					undefined,
+					Number(params.deploymentId),
+				);
 				if (!trail) {
 					set.status = 404;
 					return { error: 'Not Found', message: 'No deployment action found for this target' };
@@ -267,7 +272,7 @@ export const deploymentDeviceRoutes = withAuth(
 					action: 'deployment.action_cancelled',
 					entityType: 'deployment',
 					entityId: String(dsId),
-					entityLabel: params.targetId,
+					entityLabel: hexToDisplay(params.targetId),
 					metadata: { targetId: params.targetId, actionId },
 					ipAddress: getAuditIp(request) ?? undefined,
 				});

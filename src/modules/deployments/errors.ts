@@ -12,6 +12,7 @@
  * "Service Unavailable" instead of an honest 404 "not found".
  */
 import { HawkbitApiError } from '@common/hawkbit/http';
+import { describeOtaDiagnostic, type OtaDiagnostic } from '@common/types/ota-diagnostics';
 
 export class DeploymentNotFoundError extends Error {
 	constructor(message = 'Deployment not found') {
@@ -23,8 +24,12 @@ export class DeploymentNotFoundError extends Error {
 /** A target the device is executing (see ./in-flight). */
 export interface BusyTarget {
 	targetId: string;
+	/** Nominal serial to show people; targetId is the hawkBit HEX. */
+	serialDisplay?: string;
 	actionId: number;
 	status: string;
+	/** Why the target is busy (stable code; clients localize it). */
+	diagnostic?: OtaDiagnostic;
 }
 
 /**
@@ -37,7 +42,7 @@ export class DeploymentTargetBusyError extends Error {
 	constructor(public readonly busyTargets: BusyTarget[]) {
 		super(
 			busyTargets.length === 1
-				? `O dispositivo ${busyTargets[0]!.targetId} está aplicando uma atualização (ação #${busyTargets[0]!.actionId}). Aguarde terminar ou reenvie com supersede=true para substituí-la.`
+				? `O dispositivo ${busyTargets[0]!.serialDisplay ?? busyTargets[0]!.targetId} está aplicando uma atualização (ação #${busyTargets[0]!.actionId}${busyTargets[0]!.diagnostic ? `: ${describeOtaDiagnostic(busyTargets[0]!.diagnostic)}` : ''}). Aguarde terminar ou reenvie com supersede=true para substituí-la.`
 				: `${busyTargets.length} dispositivos estão aplicando uma atualização. Aguarde terminar ou reenvie com supersede=true para substituí-las.`,
 		);
 		this.name = 'DeploymentTargetBusyError';

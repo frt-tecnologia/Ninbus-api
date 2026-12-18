@@ -18,6 +18,7 @@ import {
 	hawkbitTargets,
 } from '@common/hawkbit/client';
 import { appLogger } from '@common/logger';
+import { hexToDisplay } from '@common/utils/serial-number';
 import { invalidateLockIndex } from '@modules/artifacts/lock-index';
 import { eq } from 'drizzle-orm';
 import { forceCloseActiveActions, forceCloseCancelActions } from './actions';
@@ -86,10 +87,12 @@ export async function deploySoftwareModuleToTargets(
 
 	// Guard BEFORE creating the DS: a rejected deploy must leave nothing behind.
 	const inFlight = await findInFlightActions(targetIds);
-	const superseded: BusyTarget[] = inFlight.map(({ targetId, actionId, status }) => ({
+	const superseded: BusyTarget[] = inFlight.map(({ targetId, actionId, status, diagnostic }) => ({
 		targetId,
+		serialDisplay: hexToDisplay(targetId),
 		actionId,
 		status,
+		...(diagnostic ? { diagnostic } : {}),
 	}));
 	if (superseded.length > 0 && !options?.supersede) {
 		appLogger.info(

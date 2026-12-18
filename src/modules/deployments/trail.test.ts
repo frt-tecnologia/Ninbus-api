@@ -56,4 +56,28 @@ describe('getTargetStatusTrail', () => {
 		expect(trail!.progress).toBe(50);
 		expect(trail!.currentMessage).toBe('processing artifact');
 	});
+
+	test('scopes the action to the deployment (DS) when no actionId is given', async () => {
+		const queries: (string | undefined)[] = [];
+		hawkbitTargets.getActions = (async (_id: string, opts: { q?: string }) => {
+			queries.push(opts?.q);
+			return opts?.q === 'distributionSet.id==42'
+				? { content: [{ id: 900, type: 'update' }], total: 1 }
+				: { content: [{ id: 1110, type: 'update' }], total: 1 };
+		}) as any;
+		let asked = 0;
+		hawkbitTargets.getAction = (async (_id: string, actionId: number) => {
+			asked = actionId;
+			return { id: actionId, type: 'update', active: false, status: 'finished' };
+		}) as any;
+		const trail = await getTargetStatusTrail('T1', undefined, 42);
+		expect(queries).toEqual(['distributionSet.id==42']);
+		expect(asked).toBe(900);
+		expect(trail!.actionId).toBe(900);
+	});
+
+	test('returns null when the target has no action in that deployment', async () => {
+		hawkbitTargets.getActions = (async () => ({ content: [], total: 0 })) as any;
+		expect(await getTargetStatusTrail('T1', undefined, 42)).toBeNull();
+	});
 });

@@ -10,7 +10,7 @@
  * device tests use the local-DB claim path which works without hawkBit).
  */
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, type SQL, sql } from 'drizzle-orm';
 import { createApp } from '../src/app';
 import { db } from '../src/common/db';
 import { companies, devices, pendingCompanyMembers } from '../src/common/db/schema';
@@ -62,6 +62,20 @@ async function waitForAuthEvents(
 		await new Promise((r) => setTimeout(r, 50));
 	}
 	return count;
+}
+
+/**
+ * logActivity() is fire-and-forget (`void logActivity(...)`) so audit never
+ * blocks the request — on a fast local DB the assertion can run before the
+ * INSERT lands. Poll the query until it returns a row (or time out).
+ */
+async function waitForActivityRow(query: SQL, timeoutMs = 3000): Promise<unknown> {
+	const deadline = Date.now() + timeoutMs;
+	for (;;) {
+		const [row] = await db.execute(query);
+		if (row || Date.now() >= deadline) return row;
+		await new Promise((r) => setTimeout(r, 50));
+	}
 }
 
 async function currentUserId(email: string): Promise<string> {
@@ -128,7 +142,7 @@ describe('Two-tier audit: auth events (tier 2)', () => {
 	it('logs user.registered on sign-up (tier 1, platform-level)', async () => {
 		await signIn('registered-test@ninbus.com.br');
 		const userId = await currentUserId('registered-test@ninbus.com.br');
-		const [row] = await db.execute(
+		const row = await waitForActivityRow(
 			sql`SELECT actor_user_id, company_id, action FROM activity_log
 				WHERE action = 'user.registered' AND actor_user_id = ${userId}`,
 		);
@@ -169,7 +183,7 @@ describe('Two-tier audit: domain gaps (tier 1, plan F4)', () => {
 				),
 			);
 		expect(pending).toBeDefined();
-		const [created] = await db.execute(
+		const created = await waitForActivityRow(
 			sql`SELECT metadata FROM activity_log
 				WHERE action = 'designation.created' AND entity_id = ${pending!.id}`,
 		);
@@ -178,7 +192,7 @@ describe('Two-tier audit: domain gaps (tier 1, plan F4)', () => {
 
 		// The future owner signs up -> designation.claimed
 		await signIn(ownerEmail);
-		const [claimed] = await db.execute(
+		const claimed = await waitForActivityRow(
 			sql`SELECT metadata, company_id FROM activity_log
 				WHERE action = 'designation.claimed' AND entity_id = ${pending!.id}`,
 		);
@@ -209,7 +223,7 @@ describe('Two-tier audit: domain gaps (tier 1, plan F4)', () => {
 			}),
 		);
 		expect(claimRes.status).toBe(201);
-		const [claimRow] = await db.execute(
+		const claimRow = await waitForActivityRow(
 			sql`SELECT metadata FROM activity_log
 				WHERE action = 'device.claimed' AND entity_id = ${deviceId}`,
 		);
@@ -225,7 +239,7 @@ describe('Two-tier audit: domain gaps (tier 1, plan F4)', () => {
 			}),
 		);
 		expect(renameRes.status).toBe(200);
-		const [renameRow] = await db.execute(
+		const renameRow = await waitForActivityRow(
 			sql`SELECT metadata FROM activity_log
 				WHERE action = 'device.renamed' AND entity_id = ${deviceId}`,
 		);
@@ -240,7 +254,7 @@ describe('Two-tier audit: domain gaps (tier 1, plan F4)', () => {
 			}),
 		);
 		expect(deleteRes.status).toBe(200);
-		const [unclaimRow] = await db.execute(
+		const unclaimRow = await waitForActivityRow(
 			sql`SELECT metadata FROM activity_log
 				WHERE action = 'device.unclaimed' AND entity_id = ${deviceId}`,
 		);
@@ -311,7 +325,7 @@ describe('Retention settings endpoint (plan F2 checkpoint)', () => {
 		expect(authEventsSetting?.effective).toBe(45);
 		expect(authEventsSetting?.source).toBe('override');
 
-		const [auditRow] = await db.execute(
+		const auditRow = await waitForActivityRow(
 			sql`SELECT metadata FROM activity_log
 				WHERE action = 'settings.updated' AND entity_id = 'obs_auth_events_retention_days'
 				ORDER BY id DESC LIMIT 1`,

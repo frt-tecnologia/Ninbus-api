@@ -71,8 +71,8 @@ export function WaffleChart({
 				})}
 			</ul>
 			<p className={s.footnote}>
-				Cada célula representa um dispositivo ({total} no total). Clique numa categoria para
-				filtrar a lista.
+				Cada célula representa um dispositivo ({total} no total). Clique numa categoria para filtrar
+				a lista.
 			</p>
 		</div>
 	);

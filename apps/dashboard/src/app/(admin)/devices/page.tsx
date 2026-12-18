@@ -11,13 +11,12 @@
 import { Link2, Plus } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import * as React from 'react';
-import s from '@/components/arc-app/app.module.css';
 import { ArcPageHead } from '@/components/arc-app/arc-page-head';
 import { DeviceDetails } from '@/components/arc-app/details';
 import { DeviceTreeTable } from '@/components/arc-app/device-tree';
 import { AssignForm, RegisterForm, RolloutForm } from '@/components/arc-app/forms';
 import { Guard } from '@/components/arc-app/page-head';
-import { Button, Status, Surface, stamp } from '@/components/arc-app/primitives';
+import { Button, Surface } from '@/components/arc-app/primitives';
 import { useAllDeployments } from '@/hooks/use-all-deployments';
 import { categoryService, companyService, deviceService, firmwareService } from '@/lib/api';
 import { qk } from '@/lib/cache/keys';

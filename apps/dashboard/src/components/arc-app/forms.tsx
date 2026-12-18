@@ -28,15 +28,7 @@ import {
 } from '@/lib/api';
 import type { Company, Device, FirmwareArtifactType, FirmwareRelease } from '@/types/domain';
 import s from './app.module.css';
-import {
-	Alert,
-	type AnyRow,
-	Button,
-	Collection,
-	kindOptions,
-	roleOptions,
-	SafeAction,
-} from './primitives';
+import { Alert, Button, Collection, kindOptions, roleOptions, SafeAction } from './primitives';
 
 // ── shared bits ────────────────────────────────────────────────────────
 

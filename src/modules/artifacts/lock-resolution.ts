@@ -3,7 +3,7 @@
  *
  * hawkBit never auto-unlocks Distribution Sets after deployment completes.
  * Software Modules stay locked forever. This module:
- * 1. Finds DS blocking a SM via local deployments table
+ * 1. Finds DS blocking a SM via the company lock index (lock-index.ts)
  * 2. Classifies each DS as active (deployment running) or completed
  * 3. Auto-cleans completed DS + retries SM deletion
  * 4. Returns 409 only when genuinely active deployments exist
@@ -13,50 +13,17 @@
 
 import { hawkbitConfig } from '@common/config/hawkbit';
 import { db } from '@common/db';
-import { artifacts, deployments } from '@common/db/schema';
-import type { HawkbitDistributionSet } from '@common/hawkbit/client';
+import { artifacts } from '@common/db/schema';
 import { hawkbitDistributionSets, hawkbitSoftwareModules } from '@common/hawkbit/client';
 import { HawkbitApiError } from '@common/hawkbit/http';
 import { appLogger } from '@common/logger';
 import { forceCloseActiveActionsForDS } from '@modules/deployments/actions';
 import { eq } from 'drizzle-orm';
+import { getLockIndex, invalidateLockIndex } from './lock-index';
 import { requireOwnership } from './service';
 import { ArtifactLockedError } from './types';
 
-/** Find DS from local deployments that contain a given SM. */
-async function findBlockingDS(companyId: string, smId: number): Promise<HawkbitDistributionSet[]> {
-	const localDS = await db
-		.select({ hawkbitDsId: deployments.hawkbitDsId })
-		.from(deployments)
-		.where(eq(deployments.companyId, companyId));
-
-	if (localDS.length === 0) return [];
-
-	const dsResults = await Promise.all(
-		localDS.map((row) => hawkbitDistributionSets.get(row.hawkbitDsId).catch(() => null)),
-	);
-
-	return dsResults.filter(
-		(ds): ds is HawkbitDistributionSet =>
-			ds !== null && !ds.deleted && (ds.modules ?? []).some((m) => m.id === smId),
-	);
-}
-
-/** Classify action statistics: active (still running) vs completed. */
-function classifyDSStats(actions: Record<string, number>): {
-	total: number;
-	done: number;
-	isActive: boolean;
-} {
-	const total = actions['total'] ?? 0;
-	const finished = actions['FINISHED'] ?? 0;
-	const error = (actions['ERROR'] ?? 0) + (actions['WARNING'] ?? 0);
-	const canceled = (actions['CANCELED'] ?? 0) + (actions['CANCELING'] ?? 0);
-	const done = finished + error + canceled;
-	return { total, done, isActive: total > 0 && done < total };
-}
-
-/** Resolve lock status for a SM — checks DS deployment activity in parallel. */
+/** Lock status for one artifact (detail endpoint) from the company lock index. */
 export async function resolveLockStatus(
 	companyId: string,
 	smId: number,
@@ -65,34 +32,9 @@ export async function resolveLockStatus(
 	lockedByDistributionSets: Array<{ id: number; name: string; status: 'active' | 'completed' }>;
 	deletable: boolean;
 }> {
-	if (!smLocked) {
-		return { lockedByDistributionSets: [], deletable: true };
-	}
-
+	if (!smLocked) return { lockedByDistributionSets: [], deletable: true };
 	try {
-		const activeDS = await findBlockingDS(companyId, smId);
-		if (activeDS.length === 0) {
-			return { lockedByDistributionSets: [], deletable: true };
-		}
-
-		const statsResults = await Promise.all(
-			activeDS.map(async (ds) => {
-				try {
-					const stats = await hawkbitDistributionSets.getStatistics(ds.id);
-					const { isActive } = classifyDSStats(stats.actions ?? {});
-					return {
-						id: ds.id,
-						name: ds.name,
-						status: isActive ? ('active' as const) : ('completed' as const),
-					};
-				} catch {
-					return { id: ds.id, name: ds.name, status: 'active' as const };
-				}
-			}),
-		);
-
-		const hasActive = statsResults.some((ds) => ds.status === 'active');
-		return { lockedByDistributionSets: statsResults, deletable: !hasActive };
+		return (await getLockIndex(companyId)).lockStatusFor(smId, smLocked);
 	} catch {
 		return { lockedByDistributionSets: [], deletable: false };
 	}
@@ -134,7 +76,9 @@ export async function deleteArtifact(
 		// 423 Locked — resolve which DS are blocking and auto-clean completed ones
 		appLogger.info('[ARTIFACT] SM #%d locked (423). Resolving blocking DS...', smId);
 
-		const activeDS = await findBlockingDS(companyId, smId);
+		// Decide on current hawkBit state, not on the listing cache.
+		const index = await getLockIndex(companyId, { fresh: true });
+		const activeDS = index.blockingFor(smId);
 
 		if (activeDS.length === 0) {
 			appLogger.warn('[ARTIFACT] SM #%d locked but no active DS found. Retrying delete...', smId);
@@ -143,18 +87,7 @@ export async function deleteArtifact(
 			return { deleted: true, message: 'Artifact deleted successfully' };
 		}
 
-		// Fetch statistics in parallel to classify each DS
-		const classified = await Promise.all(
-			activeDS.map(async (ds) => {
-				try {
-					const stats = await hawkbitDistributionSets.getStatistics(ds.id);
-					const { total, done, isActive } = classifyDSStats(stats.actions ?? {});
-					return { ds, isActive, total, done };
-				} catch {
-					return { ds, isActive: true, total: 0, done: 0 }; // fail-safe
-				}
-			}),
-		);
+		const classified = activeDS.map((ds) => ({ ds, ...index.classify(ds.id) }));
 
 		const activeBlocking = classified.filter((c) => c.isActive);
 		const completedBlocking = classified.filter((c) => !c.isActive);
@@ -203,6 +136,7 @@ export async function deleteArtifact(
 		// Retry SM delete — now unlocked
 		await hawkbitSoftwareModules.delete(smId);
 		await db.delete(artifacts).where(eq(artifacts.hawkbitSmId, smId));
+		invalidateLockIndex(companyId);
 
 		const msg =
 			cleanedUp.length > 0
@@ -214,5 +148,6 @@ export async function deleteArtifact(
 
 	// Happy path succeeded — delete local record
 	await db.delete(artifacts).where(eq(artifacts.hawkbitSmId, smId));
+	invalidateLockIndex(companyId);
 	return { deleted: true, message: 'Artifact deleted successfully' };
 }

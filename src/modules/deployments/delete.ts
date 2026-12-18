@@ -6,6 +6,7 @@ import { db } from '@common/db';
 import { deployments, devices } from '@common/db/schema';
 import { hawkbitDistributionSets, hawkbitTargets } from '@common/hawkbit/client';
 import { appLogger } from '@common/logger';
+import { invalidateLockIndex } from '@modules/artifacts/lock-index';
 import { and, eq, inArray, isNull } from 'drizzle-orm';
 import { forceCloseActiveActionsForDS } from './actions';
 import { DeploymentNotFoundError } from './errors';
@@ -80,6 +81,7 @@ export async function cancelDeployment(
 		.update(deployments)
 		.set({ canceledAt: new Date(), canceledBy: actorUserId ?? null, updatedAt: new Date() })
 		.where(and(eq(deployments.hawkbitDsId, dsId), isNull(deployments.canceledAt)));
+	invalidateLockIndex(companyId);
 
 	if (stoppedTargets.length > 0) {
 		try {
@@ -207,6 +209,7 @@ export async function deleteDeployment(dsId: number, companyId: string): Promise
 
 	// Step 4: Delete local record
 	await db.delete(deployments).where(eq(deployments.hawkbitDsId, dsId));
+	invalidateLockIndex(companyId);
 
 	// Step 5: Clear local device status for affected targets
 	if (targetControllerIds.length > 0) {

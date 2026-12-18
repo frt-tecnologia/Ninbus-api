@@ -1337,3 +1337,129 @@
 	min-height: 40px;
 	font-size: var(--text-sm);
 }
+
+/* Aligned, changing numbers (pagination ranges, counts). */
+.tabular {
+	font-variant-numeric: tabular-nums;
+}
+
+/* View switch above a list (e.g. devices: by company / newest first). */
+.viewSwitch {
+	display: flex;
+	justify-content: flex-start;
+}
+
+/* Atividade: heat map filling the panel, summary beside it. */
+.heatLayout {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(240px, 300px);
+	gap: var(--space-6);
+	align-items: start;
+}
+.heatMain {
+	min-width: 0;
+}
+.heatSide {
+	display: grid;
+	gap: var(--space-4);
+	padding-left: var(--space-6);
+	border-left: 1px solid var(--border-subtle);
+	min-width: 0;
+}
+.heatSideHead {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-2);
+	min-height: 36px;
+	color: var(--foreground);
+	font-size: var(--text-sm);
+	font-weight: 500;
+}
+.heatStats {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: var(--space-4);
+	margin: 0;
+}
+.heatStats dt {
+	color: var(--text-muted);
+	font-size: var(--text-xs);
+}
+.heatStats dd {
+	margin: var(--space-1) 0 0;
+	color: var(--foreground);
+	font-size: var(--text-lg);
+}
+.heatTop {
+	display: grid;
+	gap: var(--space-2);
+	font-size: var(--text-sm);
+}
+.heatTop > span {
+	color: var(--text-muted);
+	font-size: var(--text-xs);
+}
+.heatTop ol {
+	display: grid;
+	gap: var(--space-2);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.heatTop li {
+	display: flex;
+	justify-content: space-between;
+	gap: var(--space-3);
+	min-width: 0;
+}
+.heatTop li > span:first-child {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+@media (max-width: 960px) {
+	.heatLayout {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.heatSide {
+		padding-left: 0;
+		padding-top: var(--space-4);
+		border-left: 0;
+		border-top: 1px solid var(--border-subtle);
+	}
+}
+
+/* Visually hidden, still announced (async status). */
+.srOnly {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip: rect(0 0 0 0);
+	white-space: nowrap;
+}
+
+/* Devices held by another company, inside the assign warning. */
+.blockedList {
+	display: grid;
+	gap: var(--space-2);
+	margin: var(--space-3) 0 0;
+	padding: 0;
+	list-style: none;
+}
+.blockedList li {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-3);
+}
+
+/* Scrollable checklist inside a form (assign devices). */
+.pickList {
+	display: grid;
+	gap: var(--space-3);
+	max-height: 320px;
+	overflow-y: auto;
+	padding: var(--space-1);
+}

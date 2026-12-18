@@ -68,6 +68,24 @@ export async function resolvePendingMembers(email: string, userId: string): Prom
 					userId,
 					normalizedEmail,
 				);
+
+				// Audit: the designation was claimed — closes the invitation cycle
+				// (designation.created -> member.added/designation.claimed). Best-effort.
+				try {
+					const { logActivity } = await import('@modules/observability/activity-service');
+					void logActivity({
+						actorUserId: userId,
+						actorEmail: normalizedEmail,
+						companyId: p.companyId,
+						action: 'designation.claimed',
+						entityType: 'designation',
+						entityId: p.id,
+						entityLabel: normalizedEmail,
+						metadata: { role: p.role },
+					});
+				} catch {
+					/* audit failure never blocks the grant */
+				}
 			}
 
 			// Mark as claimed regardless (even if already a member, the designation is consumed).
@@ -152,7 +170,7 @@ export async function designateMember(data: {
 
 	// User doesn't exist — create a pending designation.
 	// UPSERT: if a pending row already exists for (company, email), update the role.
-	await db
+	const [pendingRow] = await db
 		.insert(pendingCompanyMembers)
 		.values({
 			companyId: data.companyId,
@@ -163,7 +181,8 @@ export async function designateMember(data: {
 		.onConflictDoUpdate({
 			target: [pendingCompanyMembers.companyId, pendingCompanyMembers.email],
 			set: { role: data.role as any, updatedAt: new Date() },
-		});
+		})
+		.returning({ id: pendingCompanyMembers.id });
 
 	appLogger.info(
 		'[DESIGNATION] Created pending designation: email=%s role=%s company=%s',
@@ -171,6 +190,34 @@ export async function designateMember(data: {
 		data.role,
 		data.companyId,
 	);
+
+	// Audit: designation.created — THE GAP the plan found (in the enum, counted
+	// by the stats service, but never written). Fires ONLY for deferred
+	// designations; the immediate-grant path is covered by member.added.
+	// Best-effort, never breaks the designation.
+	try {
+		const { logActivity } = await import('@modules/observability/activity-service');
+		let creatorEmail: string | null = null;
+		if (data.createdBy) {
+			const [creator] = await db
+				.select({ email: user.email })
+				.from(user)
+				.where(eq(user.id, data.createdBy));
+			creatorEmail = creator?.email ?? null;
+		}
+		void logActivity({
+			actorUserId: data.createdBy,
+			actorEmail: creatorEmail,
+			companyId: data.companyId,
+			action: 'designation.created',
+			entityType: 'designation',
+			entityId: pendingRow?.id ?? normalizedEmail,
+			entityLabel: normalizedEmail,
+			metadata: { role: data.role },
+		});
+	} catch {
+		/* audit failure never blocks the designation */
+	}
 
 	return { granted: false, pending: true };
 }

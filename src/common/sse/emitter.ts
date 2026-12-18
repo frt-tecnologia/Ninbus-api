@@ -14,6 +14,9 @@ export interface SseEvent {
 interface SseConnection {
 	controller: ReadableStreamDefaultController;
 	companyId: string;
+	/** Identity snapshot — kept for presence (who is connected, since when). */
+	userId: string | null;
+	email: string | null;
 	connectedAt: Date;
 	lastSendAt: Date | null;
 	lastEventId: number;
@@ -53,11 +56,12 @@ class SseEmitter {
 	// Connection management
 	// -------------------------------------------------------------------------
 
-	/**
-	 * Register a new SSE connection for a company.
-	 * Returns the connection handle (caller keeps reference for cleanup).
-	 */
-	addConnection(companyId: string, controller: ReadableStreamDefaultController): SseConnection {
+	/** Identity carried with a connection (presence). */
+	addConnection(
+		companyId: string,
+		controller: ReadableStreamDefaultController,
+		identity?: { userId: string | null; email: string | null },
+	): SseConnection {
 		let companyConns = this.connections.get(companyId);
 		if (!companyConns) {
 			companyConns = new Set();
@@ -76,6 +80,8 @@ class SseEmitter {
 		const conn: SseConnection = {
 			controller,
 			companyId,
+			userId: identity?.userId ?? null,
+			email: identity?.email ?? null,
 			connectedAt: new Date(),
 			lastSendAt: null,
 			lastEventId: this.globalEventId,
@@ -318,6 +324,57 @@ class SseEmitter {
 	/** Whether the heartbeat timer is running. */
 	get isHeartbeatRunning(): boolean {
 		return this.heartbeatTimer !== null;
+	}
+
+	// -------------------------------------------------------------------------
+	// Presence (who is connected RIGHT NOW — in-memory, zero storage)
+	// -------------------------------------------------------------------------
+
+	/**
+	 * Live presence snapshot grouped by user: companies with open connections,
+	 * since when (earliest connection), connection count. Auth events keep the
+	 * HISTORICAL trail (sse_open/sse_close in auth_events); this is the NOW.
+	 */
+	getPresenceSnapshot(): {
+		userId: string;
+		email: string | null;
+		companies: string[];
+		since: Date;
+		connections: number;
+	}[] {
+		const byUser = new Map<
+			string,
+			{
+				userId: string;
+				email: string | null;
+				companies: Set<string>;
+				since: Date;
+				connections: number;
+			}
+		>();
+		for (const [companyId, conns] of this.connections) {
+			for (const conn of conns) {
+				if (!conn.userId) continue;
+				const entry = byUser.get(conn.userId) ?? {
+					userId: conn.userId,
+					email: conn.email,
+					companies: new Set<string>(),
+					since: conn.connectedAt,
+					connections: 0,
+				};
+				entry.companies.add(companyId);
+				if (conn.connectedAt < entry.since) entry.since = conn.connectedAt;
+				entry.connections++;
+				byUser.set(conn.userId, entry);
+			}
+		}
+		return [...byUser.values()].map((e) => ({
+			userId: e.userId,
+			email: e.email,
+			companies: [...e.companies].sort(),
+			since: e.since,
+			connections: e.connections,
+		}));
 	}
 }
 

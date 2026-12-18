@@ -201,6 +201,12 @@ export const TriggerFirmwareUpdateSchema = t.Object({
 		maxItems: 500,
 		description: 'Devices to update (must belong to this company). Cross-tenant ids are dropped.',
 	}),
+	supersede: t.Optional(
+		t.Boolean({
+			description:
+				'Replace updates the devices are executing right now. Default false: 409 TARGET_BUSY.',
+		}),
+	),
 });
 
 // ── Admin-forced deploy (console) ─────────────────────────────────

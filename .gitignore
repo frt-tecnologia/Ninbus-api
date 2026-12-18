@@ -110,3 +110,6 @@ pnpm-lock.yaml
 nul
 docker-compose.override.yml
 .drill/
+
+# CI branched-deploy marker (written on the EC2 host, never committed)
+.deployed-sha

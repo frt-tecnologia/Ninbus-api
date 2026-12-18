@@ -5,6 +5,7 @@ import { withAuth } from '@common/middleware/auth-guard';
 import {
 	ArtifactTypeListResponseSchema,
 	createOtaDeploymentSchema,
+	DeploymentBusyResponseSchema,
 	DeploymentCreateResponseSchema,
 	DeploymentListResponseSchema,
 	DeploymentResponseSchema,
@@ -13,6 +14,7 @@ import {
 } from '@modules/deployments/schemas';
 import { logActivity } from '@modules/observability/activity-service';
 import { Elysia, t } from 'elysia';
+import { DeploymentTargetBusyError } from './errors';
 import * as service from './service';
 import { DeploymentNotFoundError } from './service';
 
@@ -77,6 +79,7 @@ export const deploymentsModule = withAuth(
 					deviceIds: body.deviceIds,
 					categoryIds: body.categoryIds,
 					allDevices: body.allDevices,
+					supersede: body.supersede,
 				});
 				set.status = 201;
 
@@ -92,6 +95,11 @@ export const deploymentsModule = withAuth(
 						artifactName: body.artifactName,
 						version: body.version,
 						artifactType: body.artifactType,
+						// In-flight actions this deploy force-closed (supersede=true) —
+						// keeps the interruption visible in the audit feed.
+						...(deployment.superseded.length > 0 && {
+							supersededActions: deployment.superseded,
+						}),
 					},
 				});
 
@@ -124,6 +132,15 @@ export const deploymentsModule = withAuth(
 
 				return { message: 'Deployment created successfully', data: deployment };
 			} catch (error: any) {
+				if (error instanceof DeploymentTargetBusyError) {
+					set.status = 409;
+					return {
+						error: 'Conflict',
+						message: error.message,
+						code: error.code,
+						busyTargets: error.busyTargets,
+					};
+				}
 				if (error instanceof HawkbitApiError) {
 					if (error.status === 409) {
 						set.status = 409;
@@ -178,6 +195,7 @@ export const deploymentsModule = withAuth(
 				201: DeploymentCreateResponseSchema,
 				400: ErrorResponseSchema,
 				403: ErrorResponseSchema,
+				409: DeploymentBusyResponseSchema,
 				422: ErrorResponseSchema,
 				503: ErrorResponseSchema,
 			},

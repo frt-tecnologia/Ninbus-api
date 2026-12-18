@@ -10,6 +10,7 @@ import { deployments, devices } from '@common/db/schema';
 import { hawkbitSoftwareModules } from '@common/hawkbit/client';
 import { appLogger } from '@common/logger';
 import { deploySoftwareModuleToTargets } from '@modules/deployments/deploy';
+import { DeploymentTargetBusyError } from '@modules/deployments/errors';
 import { and, desc, eq, inArray, isNotNull } from 'drizzle-orm';
 import { getFirmwareReleaseById, getLatestRelease } from './catalog';
 import { FirmwareValidationError } from './errors';
@@ -21,7 +22,7 @@ export async function triggerFirmwareUpdate(
 	userId: string,
 	deviceIds: string[],
 	artifactType: 'firmware-ninbus' | 'firmware-controller' = 'firmware-ninbus',
-	opts?: { releaseId?: string; force?: boolean },
+	opts?: { releaseId?: string; force?: boolean; supersede?: boolean },
 ) {
 	if (!hawkbitConfig.enabled) {
 		throw new FirmwareValidationError(
@@ -70,18 +71,28 @@ export async function triggerFirmwareUpdate(
 	const sm = await hawkbitSoftwareModules.get(release.hawkbitSmId);
 	const draftWarning = await resolveDraftWarning(release, artifactType, opts?.releaseId);
 
-	const result = await deploySoftwareModuleToTargets(
-		companyId,
-		userId,
-		{ id: sm.id, name: sm.name, version: sm.version },
-		release.artifactType,
-		`Firmware ${release.artifactType} ${release.version}`,
-		targets.map((t) => t.hawkbitTargetId as string),
-		{
-			artifactName: `${release.name} (release ${release.version})`,
-			artifactOriginalFile: release.originalFilename,
-		},
-	);
+	let result: Awaited<ReturnType<typeof deploySoftwareModuleToTargets>>;
+	try {
+		result = await deploySoftwareModuleToTargets(
+			companyId,
+			userId,
+			{ id: sm.id, name: sm.name, version: sm.version },
+			release.artifactType,
+			`Firmware ${release.artifactType} ${release.version}`,
+			targets.map((t) => t.hawkbitTargetId as string),
+			{
+				artifactName: `${release.name} (release ${release.version})`,
+				artifactOriginalFile: release.originalFilename,
+			},
+			{ supersede: opts?.supersede === true },
+		);
+	} catch (error) {
+		// Same contract as every other firmware failure: FirmwareValidationError → 409.
+		if (error instanceof DeploymentTargetBusyError) {
+			throw new FirmwareValidationError(error.message, 'TARGET_BUSY');
+		}
+		throw error;
+	}
 	const flags: Record<string, string> = {};
 	if (draftWarning) flags['draftWarning'] = draftWarning;
 	if (draftPilot) flags['draftPilot'] = draftPilot;

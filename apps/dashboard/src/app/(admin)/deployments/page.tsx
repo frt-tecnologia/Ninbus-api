@@ -15,11 +15,12 @@ import { BarChart } from '@/components/arc/bar-chart/bar-chart';
 import { DonutChart } from '@/components/arc/donut-chart/donut-chart';
 import { Progress } from '@/components/arc/progress/progress';
 import type { DataColumn } from '@/components/arc/sortable-data-table/sortable-data-table';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/arc/tabs/tabs';
+import { TabsContent } from '@/components/arc/tabs/tabs';
 import s from '@/components/arc-app/app.module.css';
+import { ArcPageHead, type HeadTab } from '@/components/arc-app/arc-page-head';
 import { ReleaseDetails, RolloutDetails } from '@/components/arc-app/details';
 import { ReleaseForm, RolloutForm } from '@/components/arc-app/forms';
-import { Guard, PageHead } from '@/components/arc-app/page-head';
+import { Guard } from '@/components/arc-app/page-head';
 import {
 	type AnyRow,
 	Button,
@@ -211,152 +212,147 @@ export default function DeploymentsPage() {
 		{ key: 'createdAt', label: 'Publicada em', render: (v) => stamp(String(v)) },
 	];
 
+	const deploymentTabs: HeadTab[] = [
+		{ value: 'atualizações', label: 'Atualizações' },
+		{ value: 'firmware', label: 'Firmware' },
+	];
+
 	return (
-		<>
-			<PageHead
-				title="Atualizações"
-				description="Atualizações, firmware e arquivos NFX — o ciclo completo de atualização."
-				actions={
-					<>
-						<Button onClick={() => setRolloutForm(true)}>
-							<Plus size={17} />
-							Nova atualização
-						</Button>
-						<Button variant="secondary" onClick={() => setUpload(true)}>
-							<Upload size={17} />
-							Publicar release
-						</Button>
-					</>
-				}
-			/>
-			{/* Uncontrolled Tabs: sync the active tab to the URL so `tab` (read from
-			    search params above) follows the UI. Without this, clicking the Firmware
-			    tab leaves the URL on 'atualizações' and the release detail drawer
-			    (open={!!releaseDetail && tab === 'firmware'}) never opens. */}
-			<Tabs
-				defaultValue={tab}
-				onValueChange={(value) => {
-					const params = new URLSearchParams(search.toString());
-					params.set('tab', value);
-					router.replace(`/deployments?${params.toString()}`);
-				}}
-			>
-				<TabsList aria-label="Domínio de deployments">
-					<TabsTrigger value="atualizações">Atualizações</TabsTrigger>
-					<TabsTrigger value="firmware">Firmware</TabsTrigger>
-				</TabsList>
-
-				<TabsContent value="atualizações">
-					<Guard loading={loading || companies.loading} error={companies.error ?? error}>
-						<div className={s.rolloutSummary}>
-							<Panel
-								title="Estados das atualizações"
-								description="Selecione uma categoria para filtrar a lista"
-							>
-								<DonutChart
-									label="Estados dos atualizações"
-									size={176}
-									totalLabel="Atualizações"
-									legendAction="select"
-									activeKey={chartStatus}
-									onActiveChange={setChartStatus}
-									data={STATES.map((status, i) => ({
-										key: status,
-										label: STATE_LABEL[status],
-										value: deployments.filter((r) => r.status === status).length,
-										color: [
-											'var(--success)',
-											'var(--accent)',
-											'var(--text-muted)',
-											'var(--danger)',
-											'var(--text-secondary)',
-										][i],
-									}))}
-								/>
-							</Panel>
-							<Panel
-								title="Atualizações criadas"
-								description={period ? 'Período personalizado' : 'Últimos 30 dias'}
-							>
-								<BarChart
-									label="Atualizações por intervalo"
-									data={chart}
-									period="30d"
-									averageLabel="Média por intervalo"
-									categoryLabel="Intervalo"
-									valueLabel="Atualizações"
-								/>
-							</Panel>
+		<ArcPageHead
+			title="Atualizações"
+			description="Atualizações, firmware e arquivos NFX — o ciclo completo de atualização."
+			actions={
+				<>
+					<Button onClick={() => setRolloutForm(true)}>
+						<Plus size={17} />
+						Nova atualização
+					</Button>
+					<Button variant="secondary" onClick={() => setUpload(true)}>
+						<Upload size={17} />
+						Publicar release
+					</Button>
+				</>
+			}
+			tabs={deploymentTabs}
+			tabValue={tab}
+			onTabChange={(value) => {
+				// Sync the active tab to the URL so `tab` (read from search params)
+				// follows the UI; the firmware release drawer depends on it.
+				const params = new URLSearchParams(search.toString());
+				params.set('tab', value);
+				router.replace(`/deployments?${params.toString()}`);
+			}}
+		>
+			<TabsContent value="atualizações">
+				<Guard loading={loading || companies.loading} error={companies.error ?? error}>
+					<div className={s.rolloutSummary}>
+						<Panel
+							title="Estados das atualizações"
+							description="Selecione uma categoria para filtrar a lista"
+						>
+							<DonutChart
+								label="Estados dos atualizações"
+								size={176}
+								totalLabel="Atualizações"
+								legendAction="select"
+								activeKey={chartStatus}
+								onActiveChange={setChartStatus}
+								data={STATES.map((status, i) => ({
+									key: status,
+									label: STATE_LABEL[status],
+									value: deployments.filter((r) => r.status === status).length,
+									color: [
+										'var(--success)',
+										'var(--accent)',
+										'var(--text-muted)',
+										'var(--danger)',
+										'var(--text-secondary)',
+									][i],
+								}))}
+							/>
+						</Panel>
+						<Panel
+							title="Atualizações criadas"
+							description={period ? 'Período personalizado' : 'Últimos 30 dias'}
+						>
+							<BarChart
+								label="Atualizações por intervalo"
+								data={chart}
+								period="30d"
+								averageLabel="Média por intervalo"
+								categoryLabel="Intervalo"
+								valueLabel="Atualizações"
+							/>
+						</Panel>
+					</div>
+					{chartStatus && (
+						<div className={s.inline}>
+							<Status value={chartStatus} />
+							<Button variant="ghost" onClick={() => setChartStatus(null)}>
+								Mostrar todos os estados
+							</Button>
 						</div>
-						{chartStatus && (
-							<div className={s.inline}>
-								<Status value={chartStatus} />
-								<Button variant="ghost" onClick={() => setChartStatus(null)}>
-									Mostrar todos os estados
-								</Button>
-							</div>
-						)}
-						{/* Rolagem horizontal no mobile: wrapper permite o scroll e o
+					)}
+					{/* Rolagem horizontal no mobile: wrapper permite o scroll e o
 						    min-width interno evita que as colunas sejam espremidas. */}
-						<div className="w-full overflow-x-auto">
-							<div className="min-w-[900px]">
-								<Collection
-									label="Atualizações"
-									rows={rows.filter((r) => !chartStatus || r.status === chartStatus)}
-									columns={columns}
-									onOpenRow={(r) => openRollout(String(r.companyId ?? ''), String(r.id))}
-									dateKey="createdAt"
-									dateMeaning="Período aplica-se à criação da atualização"
-									period={period}
-									onPeriodChange={setPeriod}
-									defaultSortKey="createdAt"
-									defaultSortDir="desc"
-									fields={[
-										{ id: 'company', label: 'Empresa', options: companyList.map((c) => c.name) },
-										{
-											id: 'status',
-											label: 'Estado',
-											options: STATES.map((v) => ({ value: v, label: STATE_LABEL[v] })),
-										},
-									]}
-								/>
-							</div>
+					<div className="w-full overflow-x-auto">
+						<div className="min-w-[900px]">
+							<Collection
+								label="Atualizações"
+								rows={rows.filter((r) => !chartStatus || r.status === chartStatus)}
+								columns={columns}
+								onOpenRow={(r) => openRollout(String(r.companyId ?? ''), String(r.id))}
+								dateKey="createdAt"
+								dateMeaning="Período aplica-se à criação da atualização"
+								period={period}
+								onPeriodChange={setPeriod}
+								defaultSortKey="createdAt"
+								defaultSortDir="desc"
+								fields={[
+									{ id: 'company', label: 'Empresa', options: companyList.map((c) => c.name) },
+									{
+										id: 'status',
+										label: 'Estado',
+										options: STATES.map((v) => ({ value: v, label: STATE_LABEL[v] })),
+									},
+								]}
+							/>
 						</div>
-					</Guard>
-				</TabsContent>
+					</div>
+				</Guard>
+			</TabsContent>
 
-				<TabsContent value="firmware">
-					<Guard loading={releases.loading} error={releases.error} onRetry={releases.refetch}>
-						{/* Rolagem horizontal no mobile — mesmo padrão da aba Atualizações. */}
-						<div className="w-full overflow-x-auto">
-							<div className="min-w-[900px]">
-								<Collection
-									label="Releases e arquivos NFX"
-									rows={releaseList.map((r) => ({ ...r }))}
-									columns={releaseColumns}
-									onOpenRow={(r) => setReleaseDetail(String(r.id))}
-									dateKey="createdAt"
-									fields={[
-										{
-											id: 'artifactType',
-											label: 'Tipo',
-											options: kindOptions.map((k) => ({ value: k.value, label: k.label })),
-										},
-										{
-											id: 'status',
-											label: 'Estado',
-											options: (['published', 'draft'] as const).map((v) => ({
-												value: v,
-												label: statusInfo(v).label,
-											})),
-										},
-									]}
-								/>
-							</div>
+			<TabsContent value="firmware">
+				<Guard loading={releases.loading} error={releases.error} onRetry={releases.refetch}>
+					{/* Rolagem horizontal no mobile — mesmo padrão da aba Atualizações. */}
+					<div className="w-full overflow-x-auto">
+						<div className="min-w-[900px]">
+							<Collection
+								label="Releases e arquivos NFX"
+								rows={releaseList.map((r) => ({ ...r }))}
+								columns={releaseColumns}
+								onOpenRow={(r) => setReleaseDetail(String(r.id))}
+								dateKey="createdAt"
+								fields={[
+									{
+										id: 'artifactType',
+										label: 'Tipo',
+										options: kindOptions.map((k) => ({ value: k.value, label: k.label })),
+									},
+									{
+										id: 'status',
+										label: 'Estado',
+										options: (['published', 'draft'] as const).map((v) => ({
+											value: v,
+											label: statusInfo(v).label,
+										})),
+									},
+								]}
+							/>
 						</div>
-					</Guard>
-				</TabsContent>
-			</Tabs>
+					</div>
+				</Guard>
+			</TabsContent>
 
 			{/* Atualização detail — in place, no navigation */}
 			<Surface
@@ -439,6 +435,6 @@ export default function DeploymentsPage() {
 					/>
 				)}
 			</Surface>
-		</>
+		</ArcPageHead>
 	);
 }

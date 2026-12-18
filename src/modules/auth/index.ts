@@ -125,7 +125,27 @@ export const authModule = new Elysia({ prefix: '/api/auth' })
 	// Sign Out
 	.post(
 		'/sign-out',
-		({ request }) => auth.handler(request) as unknown as Static<typeof SuccessResponseSchema>,
+		async ({ request }) => {
+			// Resolve the session BEFORE ending it so the logout is auditable with
+			// user/IP/UA (auth_events 'logout', fire-and-forget). Instrumented in
+			// the ROUTE (not session.delete hook) so expired-session cleanup and
+			// password resets never produce fake logouts.
+			try {
+				const session = await auth.api.getSession({ headers: request.headers });
+				if (session?.session) {
+					const { logAuthEvent } = await import('@modules/observability/auth-events-service');
+					logAuthEvent({
+						userId: session.session.userId,
+						event: 'logout',
+						ipAddress: session.session.ipAddress ?? null,
+						userAgent: session.session.userAgent ?? null,
+					});
+				}
+			} catch {
+				/* audit failure must never block sign-out */
+			}
+			return auth.handler(request) as unknown as Static<typeof SuccessResponseSchema>;
+		},
 		{
 			detail: {
 				tags: ['Auth'],

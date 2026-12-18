@@ -3,10 +3,10 @@
 import s from './app.module.css';
 
 /**
- * WaffleChart — proportional distribution grid (docs/dashboard-v3-refinement-plan.md §15).
- * Cells are PROPORTIONAL (one cell ≈ 1% of the total), not identity: with 40 targets
- * one cell represents 0.4 device. The legend carries exact counts; per-device
- * inspection stays in the linked list — this component never claims one cell = one device.
+ * WaffleChart — nominal distribution grid: one cell per device.
+ * Arc's official waffle-chart is percentage-based by design; this local
+ * component maps cells 1:1 to devices — the number of cells IS the number of
+ * devices. The legend carries exact counts and share.
  */
 
 export interface WaffleCategory {
@@ -15,8 +15,6 @@ export interface WaffleCategory {
 	value: number;
 	color: string;
 }
-
-const CELLS = 100;
 
 export function WaffleChart({
 	data,
@@ -30,30 +28,23 @@ export function WaffleChart({
 	'aria-label'?: string;
 }) {
 	const total = data.reduce((sum, c) => sum + c.value, 0);
-
-	// Cells per category, proportional; remainder goes to the largest bucket.
-	const cells = data.map((c) => (total ? Math.round((c.value / total) * CELLS) : 0));
-	const drift = CELLS - cells.reduce((a, b) => a + b, 0);
-	if (drift !== 0 && cells.length) {
-		const largest = cells.indexOf(Math.max(...cells));
-		cells[largest] += drift;
-	}
-
-	const flat: { category: WaffleCategory; cellStart: number }[] = [];
-	data.forEach((category, i) => {
-		for (let j = 0; j < cells[i]; j++) flat.push({ category, cellStart: 0 });
-	});
+	const cells = data.flatMap((c) => Array.from({ length: c.value }, () => c));
+	const summary = data.map((c) => `${c.value} ${c.label.toLowerCase()}`).join(', ');
 
 	return (
 		<div className={s.waffle}>
-			<div className={s.waffleGrid} role="img" aria-label={ariaLabel}>
-				{flat.map(({ category }, index) => (
+			<div
+				className={s.waffleGrid}
+				role="img"
+				aria-label={`${ariaLabel}: ${total} ${total === 1 ? 'dispositivo' : 'dispositivos'} — ${summary}`}
+			>
+				{cells.map((category, index) => (
 					<span
 						key={index}
 						className={s.waffleCell}
 						style={{ background: category.color }}
 						data-dim={selected && selected !== category.key ? '' : undefined}
-						title={`${category.label}: ${category.value} (${total ? Math.round((category.value / total) * 100) : 0}%)`}
+						title={category.label}
 					/>
 				))}
 			</div>
@@ -80,8 +71,8 @@ export function WaffleChart({
 				})}
 			</ul>
 			<p className={s.footnote}>
-				Distribuição proporcional — cada célula representa cerca de 1% do total ({total}{' '}
-				{total === 1 ? 'dispositivo' : 'dispositivos'}). Clique numa categoria para filtrar a lista.
+				Cada célula representa um dispositivo ({total} no total). Clique numa categoria para filtrar
+				a lista.
 			</p>
 		</div>
 	);

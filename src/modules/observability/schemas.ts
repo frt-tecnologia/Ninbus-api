@@ -1,4 +1,8 @@
-import { activityActionEnum, activityEntityEnum } from '@common/db/schema/observability';
+import {
+	activityActionEnum,
+	activityEntityEnum,
+	authEventEnum,
+} from '@common/db/schema/observability';
 /**
  * Observability module schemas (super-admin endpoints).
  *
@@ -213,4 +217,67 @@ export const ActivityHeatResponseSchema = t.Object({
 export const ActivityHeatQuerySchema = t.Object({
 	from: t.Optional(t.Date()),
 	to: t.Optional(t.Date()),
+});
+
+// ── Auth events (tier 2 — login/logout/sse presence) ────────────────────
+
+const AuthEventLiterals = authEventEnum.enumValues.map((v) => t.Literal(v));
+
+export const AuthEventEntrySchema = t.Object({
+	id: t.Number(),
+	userId: t.Union([t.String(), t.Null()]),
+	userEmail: t.Union([t.String(), t.Null()]),
+	event: t.Union(AuthEventLiterals),
+	ipAddress: t.Union([t.String(), t.Null()]),
+	/** Decoded from the user_agents dictionary on read (FK stored, 4B/row). */
+	userAgent: t.Union([t.String(), t.Null()]),
+	occurredAt: t.Date(),
+});
+
+export const AuthEventsResponseSchema = t.Object({
+	data: t.Array(AuthEventEntrySchema),
+	total: t.Number(),
+	hasMore: t.Boolean(),
+});
+
+export const AuthEventsQuerySchema = t.Object({
+	userId: t.Optional(t.String()),
+	event: t.Optional(t.Union(AuthEventLiterals)),
+	from: t.Optional(t.Date()),
+	to: t.Optional(t.Date()),
+	limit: t.Optional(t.Number({ minimum: 1, maximum: 200 })),
+	/** Cursor: rows with id < before (pagination backwards in time). */
+	before: t.Optional(t.Number()),
+});
+
+// ── Live sessions (Better Auth session table, not expired) ─────────────
+
+export const LiveSessionSchema = t.Object({
+	id: t.String(),
+	userId: t.String(),
+	userEmail: t.Union([t.String(), t.Null()]),
+	ipAddress: t.Union([t.String(), t.Null()]),
+	userAgent: t.Union([t.String(), t.Null()]),
+	createdAt: t.Date(),
+	expiresAt: t.Date(),
+});
+
+export const LiveSessionsResponseSchema = t.Object({
+	data: t.Array(LiveSessionSchema),
+	total: t.Number(),
+});
+
+// ── Presence (in-memory snapshot of SSE connections) ───────────────────
+
+export const PresenceEntrySchema = t.Object({
+	userId: t.String(),
+	email: t.Union([t.String(), t.Null()]),
+	companies: t.Array(t.String()),
+	since: t.Date(),
+	connections: t.Number(),
+});
+
+export const PresenceResponseSchema = t.Object({
+	data: t.Array(PresenceEntrySchema),
+	total: t.Number(),
 });

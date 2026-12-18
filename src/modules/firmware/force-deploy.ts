@@ -67,6 +67,9 @@ export async function deployFirmwareToDevices(
 			result: await triggerFirmwareUpdate(companyId, userId, ids, artifactType, {
 				releaseId,
 				force,
+				// Super-admin forced push: replaces whatever the device is doing
+				// (pre-guard behaviour). The firmware drops the orphaned `closed`.
+				supersede: true,
 			}),
 		});
 	}

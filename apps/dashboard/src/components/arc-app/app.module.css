@@ -176,6 +176,27 @@
 .page > * {
 	min-width: 0;
 }
+.stickyHead {
+	position: sticky;
+	top: 0;
+	z-index: 20;
+	--pad: 0px;
+	container: page-header / inline-size;
+	margin: calc(var(--space-6) * -0.5) 0 0;
+}
+
+.pageNav {
+	display: flex;
+	align-items: center;
+	gap: var(--space-3);
+	margin-top: var(--space-4);
+}
+
+.pageInfo {
+	color: var(--text-muted);
+	font-size: var(--text-xs);
+	margin-inline: auto;
+}
 .pageHead {
 	display: flex;
 	justify-content: space-between;
@@ -1140,15 +1161,14 @@
 
 .waffleGrid {
 	display: grid;
-	grid-template-columns: repeat(10, 1fr);
+	grid-template-columns: repeat(auto-fill, 12px);
 	gap: 3px;
 	width: 100%;
-	aspect-ratio: 10 / 10;
 	max-width: 260px;
 }
-
 .waffleCell {
 	border-radius: 2px;
+	aspect-ratio: 1;
 	min-width: 0;
 	min-height: 0;
 	transition: opacity 0.15s ease;

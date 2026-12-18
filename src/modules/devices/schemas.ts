@@ -96,6 +96,13 @@ export const updateDeviceSchema = t.Object(
 	{ default: { name: 'Dispositivo Principal 01 (Atualizado)' } },
 );
 
+export const renameUnclaimedDeviceSchema = t.Object(
+	{
+		name: t.String({ minLength: 1, maxLength: 255, pattern: NO_CONTROL_CHARS }),
+	},
+	{ default: { name: 'Dispositivo Sem Empresa 01' } },
+);
+
 /** PATCH body — partial update of editable device metadata (name + description). */
 export const patchDeviceSchema = t.Object(
 	{

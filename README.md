@@ -215,7 +215,7 @@ curl http://localhost:8081/api/companies \
 | `POST /` | operator | Criar deployment OTA |
 | `GET /` | viewer | Listar deployments (Distribution Sets) |
 | `GET /:deploymentId` | viewer | Detalhes com status real |
-| `DELETE /:deploymentId` | admin | Remover (cancela ações ativas) |
+| `DELETE /:deploymentId` | admin | Cancelar deployment — semântica de cancelamento preservando histórico ratificada; hoje ainda destrutivo. Ver `docs/deployment-cancel-semantics.md` |
 | `GET /:deploymentId/statistics` | viewer | Estatísticas hawkBit |
 | `GET /:deploymentId/target-statuses` | viewer | Devices com fase + progresso |
 | `GET /:deploymentId/targets` | viewer | Targets brutos do Distribution Set |
@@ -628,6 +628,21 @@ src/
     ├── artifacts · provisioning · health · posts · sse
     └── test-helpers.ts
 ```
+
+---
+
+## Teste local do deploy (CI)
+
+`scripts/simulate-deploy.sh` extrai o script de deploy direto do `ci.yml` e roda contra o Docker Compose local — sempre testa o código real, nunca uma cópia:
+
+```bash
+docker compose up -d                      # stack de pé (pré-requisito)
+bash scripts/simulate-deploy.sh dashboard # força escopo dashboard
+bash scripts/simulate-deploy.sh auto      # detecção por diff contra .deployed-sha
+bash scripts/simulate-deploy.sh none      # nada acontece, só avança o SHA
+```
+
+Critério de sucesso: o `escopo` impresso confere com o esperado e, em escopos seletivos, o ID do hawkBit permanece igual antes/depois. Detalhes: `docs/ci-branched-deploy.md`.
 
 ---
 

@@ -3,6 +3,7 @@ import { HawkbitApiError } from '@common/hawkbit/client';
 import { cors } from '@elysiajs/cors';
 import { swagger } from '@elysiajs/swagger';
 import { adminModule } from '@modules/admin';
+import { adminObservabilitySettingsModule } from '@modules/admin/observability-settings-routes';
 import { adminPollingModule } from '@modules/admin/polling-routes';
 import { adminRbacModule } from '@modules/admin/rbac-routes';
 import { adminTimelineModule } from '@modules/admin/timeline-routes';
@@ -29,6 +30,8 @@ import { firmwareAdminRoutes } from '@modules/firmware/routes';
 import { firmwareStatusRoutes } from '@modules/firmware/status-routes';
 import { healthModule } from '@modules/health';
 import { observabilityModule } from '@modules/observability';
+import { authEventsRoutes } from '@modules/observability/auth-events-routes';
+import { createAuthEventPartitions } from '@modules/observability/auth-events-service';
 import { startTelemetryRetention } from '@modules/observability/retention';
 import { postsModule } from '@modules/posts';
 import { sseGlobalModule, sseModule } from '@modules/sse';
@@ -166,7 +169,9 @@ export const createApp = () => {
 		.use(adminRbacModule)
 		.use(adminTimelineModule)
 		.use(adminPollingModule)
+		.use(adminObservabilitySettingsModule)
 		.use(observabilityModule)
+		.use(authEventsRoutes)
 		.use(companiesModule)
 		.use(companyMemberRoutes)
 		.use(designationRoutes)
@@ -200,6 +205,10 @@ export const createApp = () => {
 
 	// Start hawkBit background sync worker
 	DeviceSyncEngine.startBackgroundSync();
+
+	// Ensure auth_events monthly partitions exist (current + 2 ahead) so
+	// inserts never fail on month rollover. Best-effort — never blocks boot.
+	void createAuthEventPartitions().catch(() => {});
 
 	// Start telemetry retention worker (hourly prune of old device_connections)
 	startTelemetryRetention();

@@ -25,6 +25,8 @@ export async function cleanTestDatabase(): Promise<void> {
 		deployments,
 		devices,
 		device_connections,
+		auth_events,
+		user_agents,
 		pending_company_members,
 		company_members,
 		companies,

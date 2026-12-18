@@ -21,7 +21,8 @@ export type FirmwareErrorCode =
 	| 'INVALID_VERSION'
 	| 'COUNTER_FLOOR_BURNED'
 	| 'GATE_FAILED'
-	| 'REJECTED_ARTIFACT';
+	| 'REJECTED_ARTIFACT'
+	| 'TARGET_BUSY';
 
 export class FirmwareValidationError extends Error {
 	constructor(
@@ -40,6 +41,7 @@ const CONFLICT_CODES: ReadonlySet<FirmwareErrorCode> = new Set<FirmwareErrorCode
 	'COUNTER_FLOOR_BURNED',
 	'GATE_FAILED',
 	'REJECTED_ARTIFACT',
+	'TARGET_BUSY',
 ]);
 
 export function firmwareErrorResponse(error: FirmwareValidationError): {

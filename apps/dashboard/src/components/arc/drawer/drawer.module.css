@@ -8,7 +8,7 @@
 }
 
 .content {
-	--drawer-size: min(30rem, calc(100vw - var(--space-4)));
+	--drawer-size: min(44rem, calc(100vw - var(--space-4)));
 	/* Critically damped, like a sheet spring: it never overshoots past the edge it is anchored to. */
 	--ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 	--drawer-from: translateX(100%);

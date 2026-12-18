@@ -226,12 +226,14 @@ export function SafeAction({
 	onConfirm,
 	danger = false,
 	disabled = false,
+	icon,
 }: {
 	label: string;
 	description: string;
 	onConfirm: () => Promise<unknown>;
 	danger?: boolean;
 	disabled?: boolean;
+	icon?: ReactNode;
 }) {
 	const [state, setState] = useState('idle');
 	const [error, setError] = useState('');
@@ -255,6 +257,7 @@ export function SafeAction({
 				confirmed={state === 'done'}
 				disabled={disabled || state === 'saving' || state === 'done'}
 				tone={danger ? 'danger' : 'accent'}
+				icon={icon}
 				onConfirm={() => {
 					void run();
 				}}

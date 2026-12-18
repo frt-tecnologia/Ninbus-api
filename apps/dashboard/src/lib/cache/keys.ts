@@ -15,6 +15,7 @@ export const qk = {
 	adminDeployments: 'deployments:admin',
 	adminActivity: 'activity:admin',
 	adminPolling: 'polling:admin',
+	adminRetentionSettings: 'retention:admin',
 	firmwareReleases: 'firmware:releases',
 	artifactTypes: 'firmware:artifact-types',
 

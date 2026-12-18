@@ -73,7 +73,13 @@ export const firmwareStatusRoutes = withAuth(
 		'/update',
 		async ({ params, body, user, set }) => {
 			try {
-				const result = await triggerFirmwareUpdate(params.companyId, user.id, body.deviceIds);
+				const result = await triggerFirmwareUpdate(
+					params.companyId,
+					user.id,
+					body.deviceIds,
+					'firmware-ninbus',
+					{ supersede: body.supersede === true },
+				);
 				return {
 					message: `Firmware update queued for ${result.targetsAssigned} device(s)`,
 					data: result,
@@ -118,6 +124,7 @@ export const firmwareStatusRoutes = withAuth(
 				400: ErrorResponseSchema,
 				403: ErrorResponseSchema,
 				404: ErrorResponseSchema,
+				409: ErrorResponseSchema,
 				503: ErrorResponseSchema,
 			},
 		},

@@ -9,9 +9,10 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import * as React from 'react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/arc/tabs/tabs';
 import s from '@/components/arc-app/app.module.css';
+import { ArcPageHead } from '@/components/arc-app/arc-page-head';
 import { InviteDetails, UserDetails } from '@/components/arc-app/details';
 import { MemberForm } from '@/components/arc-app/forms';
-import { Guard, PageHead } from '@/components/arc-app/page-head';
+import { Guard } from '@/components/arc-app/page-head';
 import {
 	Button,
 	Collection,
@@ -53,17 +54,16 @@ export default function UsersPage() {
 	const invitation = inviteList.find((i) => i.id === invite) ?? null;
 
 	return (
-		<>
-			<PageHead
-				title="Usuários"
-				description="Pessoas, papéis e convites organizados por empresa."
-				actions={
-					<Button onClick={() => setForm(true)}>
-						<Plus size={17} />
-						Adicionar pessoa
-					</Button>
-				}
-			/>
+		<ArcPageHead
+			title="Usuários"
+			description="Pessoas, papéis e convites organizados por empresa."
+			actions={
+				<Button onClick={() => setForm(true)}>
+					<Plus size={17} />
+					Adicionar pessoa
+				</Button>
+			}
+		>
 			<Guard loading={users.loading} error={users.error} onRetry={users.refetch}>
 				<Tabs defaultValue="accounts">
 					<TabsList aria-label="Contas e convites">
@@ -187,6 +187,6 @@ export default function UsersPage() {
 			>
 				<MemberForm companies={companyList} done={() => setForm(false)} />
 			</Surface>
-		</>
+		</ArcPageHead>
 	);
 }

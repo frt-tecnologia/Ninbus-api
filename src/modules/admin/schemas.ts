@@ -117,3 +117,38 @@ export const UpdatePollingTimeBodySchema = t.Object({
 		description: 'New global polling interval in seconds (must match the firmware poll cadence)',
 	}),
 });
+
+// ── Observability retention settings (two-tier audit) ───────────────────
+
+export const ObservabilitySettingSchema = t.Object({
+	key: t.String({ description: 'platform_settings key (e.g. obs_auth_events_retention_days)' }),
+	effective: t.Integer({ description: 'Effective retention in days' }),
+	source: t.Union([t.Literal('override'), t.Literal('env-default')], {
+		description: "'override' = super-admin row; 'env-default' = bootstrap default",
+	}),
+	updatedBy: t.Union([t.String(), t.Null()]),
+	updatedAt: t.Union([t.Date(), t.Null()]),
+	label: t.String(),
+	description: t.String(),
+	min: t.Integer(),
+	max: t.Integer(),
+	allowZero: t.Boolean({ description: 'Whether 0 (eternal/disabled) is accepted for this key' }),
+});
+
+export const ObservabilitySettingsResponseSchema = t.Object({
+	data: t.Array(ObservabilitySettingSchema),
+});
+
+export const UpdateObservabilitySettingsBodySchema = t.Object({
+	password: t.String({ minLength: 1, description: 'Caller password re-confirmation' }),
+	overrides: t.Record(
+		t.String(),
+		t.Integer({
+			minimum: 0,
+			maximum: 3650,
+			description:
+				'Key → days. Only known keys are accepted; 0 is only valid for allowZero keys (server-side).',
+		}),
+		{ minProperties: 1, description: 'At least one setting must be provided' },
+	),
+});

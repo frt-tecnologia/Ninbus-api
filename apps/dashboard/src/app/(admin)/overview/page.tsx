@@ -11,10 +11,12 @@ import { Skeleton } from '@/components/arc/skeleton/skeleton';
 import type { DataColumn } from '@/components/arc/sortable-data-table/sortable-data-table';
 import { Timeline } from '@/components/arc/timeline/timeline';
 import s from '@/components/arc-app/app.module.css';
-import { Guard, PageHead } from '@/components/arc-app/page-head';
+import { ArcPageHead } from '@/components/arc-app/arc-page-head';
+import { Guard } from '@/components/arc-app/page-head';
 import { PeriodPills } from '@/components/arc-app/period-controls';
 import { type AnyRow, Button, Collection, Panel, Status } from '@/components/arc-app/primitives';
 import { useOverview } from '@/hooks/use-overview';
+import { auditEventTitle } from '@/lib/audit-labels';
 
 const DEPLOY_LABEL: Record<string, string> = {
 	pending: 'Pendente',
@@ -73,11 +75,10 @@ export default function OverviewPage() {
 	const deviceTotal = overview.devices.list.length;
 
 	return (
-		<>
-			<PageHead
-				title="Visão geral"
-				description="Saúde da frota e atualizações que precisam de atenção."
-			/>
+		<ArcPageHead
+			title="Visão geral"
+			description="Saúde da frota e atualizações que precisam de atenção."
+		>
 			<div className={s.overviewToolbar}>
 				<span className={s.footnote}>
 					Conexão inferida pelos polls do serviço de atualizações · estado atual, não histórico
@@ -316,7 +317,7 @@ export default function OverviewPage() {
 												id: String(e.id),
 												at: e.createdAt,
 												actor: e.actorEmail ?? undefined,
-												title: `${e.action}${e.entityLabel ? ` · ${e.entityLabel}` : ''}`,
+												title: auditEventTitle(e),
 												meta: e.entityType,
 											}))}
 											now={Date.now()}
@@ -347,6 +348,6 @@ export default function OverviewPage() {
 					)}
 				</Panel>
 			</div>
-		</>
+		</ArcPageHead>
 	);
 }

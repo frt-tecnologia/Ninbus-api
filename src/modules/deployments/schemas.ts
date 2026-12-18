@@ -36,6 +36,13 @@ export const createOtaDeploymentSchema = t.Object(
 		deviceIds: t.Optional(t.Array(t.String({ format: 'uuid' }))),
 		categoryIds: t.Optional(t.Array(t.String({ format: 'uuid' }))),
 		allDevices: t.Optional(t.Boolean()),
+		supersede: t.Optional(
+			t.Boolean({
+				description:
+					'Replace actions the devices are executing right now. Default false: the request ' +
+					'is rejected with 409 (code TARGET_BUSY, busyTargets) and nothing is created.',
+			}),
+		),
 	},
 	{
 		default: {
@@ -164,6 +171,12 @@ export const DeploymentListResponseSchema = t.Object({
 	total: t.Number(),
 });
 
+export const BusyTargetSchema = t.Object({
+	targetId: t.String(),
+	actionId: t.Number(),
+	status: t.String(),
+});
+
 export const DeploymentCreateResponseSchema = t.Object({
 	message: t.String(),
 	data: t.Object({
@@ -173,7 +186,16 @@ export const DeploymentCreateResponseSchema = t.Object({
 		targetsAssigned: t.Number(),
 		artifactType: t.String(),
 		smId: t.Optional(t.Number()),
+		superseded: t.Optional(t.Array(BusyTargetSchema)),
 	}),
+});
+
+/** 409 — targets executing an action; retry with `supersede: true` to replace. */
+export const DeploymentBusyResponseSchema = t.Object({
+	error: t.String(),
+	message: t.String(),
+	code: t.Optional(t.String()),
+	busyTargets: t.Optional(t.Array(BusyTargetSchema)),
 });
 
 export const DeploymentStatisticsResponseSchema = t.Object({

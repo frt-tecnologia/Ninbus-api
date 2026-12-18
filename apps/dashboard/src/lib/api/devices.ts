@@ -46,6 +46,10 @@ export const deviceService = {
 		return http.put<ActionResponse>(`/companies/${companyId}/devices/${deviceId}`, input);
 	},
 
+	async updateUnclaimed(deviceId: string, input: { name: string }): Promise<ActionResponse> {
+		return http.put<ActionResponse>(`/devices/unclaimed/${deviceId}`, input);
+	},
+
 	/** Link a pending device to hawkBit (admin provides the factory key). */
 	async link(companyId: string, deviceId: string, deviceKey: string): Promise<ActionResponse> {
 		return http.put<ActionResponse>(`/companies/${companyId}/devices/${deviceId}/link`, {

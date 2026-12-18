@@ -23,6 +23,7 @@ import {
 	observabilityService,
 } from '@/lib/api';
 import type { ActivityLogEntry } from '@/lib/api/observability';
+import { auditEventTitle } from '@/lib/audit-labels';
 import type {
 	Company,
 	Device,
@@ -146,8 +147,11 @@ export function DeviceDetails({
 	const deviceDeployments = deployments.filter((d) => d.targetIds?.includes(device.id));
 
 	async function saveName(v: string) {
-		if (!device.companyId) throw new Error('Dispositivo sem empresa.');
-		await deviceService.update(device.companyId, device.id, { name: v.trim() });
+		if (device.companyId) {
+			await deviceService.update(device.companyId, device.id, { name: v.trim() });
+		} else {
+			await deviceService.updateUnclaimed(device.id, { name: v.trim() });
+		}
 		emitDataChanged();
 	}
 
@@ -353,7 +357,7 @@ export function UserDetails({ user }: { user: User }) {
 		(e: ActivityLogEntry) => ({
 			id: String(e.id),
 			at: e.createdAt,
-			title: `${e.action}${e.entityLabel ? ` · ${e.entityLabel}` : ''}`,
+			title: auditEventTitle(e),
 			meta: e.entityType,
 		}),
 	);

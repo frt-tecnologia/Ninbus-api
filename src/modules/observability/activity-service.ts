@@ -152,11 +152,17 @@ const DAY_MS = 86_400_000;
  * heavy response. One GROUP BY here answers a whole year for any volume.
  */
 export async function heatActivity(opts: { from: Date; to: Date }): Promise<ActivityHeatBucket[]> {
+	// Raw sql templates pass params as-is: Date objects break postgres-js
+	// Bind serialization on Bun (ERR_INVALID_ARG_TYPE). ISO strings follow the
+	// stats-service precedent — the query-builder path maps Dates via the column
+	// mapper, raw templates must map them explicitly.
+	const from = opts.from.toISOString();
+	const to = opts.to.toISOString();
 	const rows = await db.execute(sql`
 		SELECT to_char(created_at AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM-DD') AS bucket,
 			COUNT(*)::int AS count
 		FROM activity_log
-		WHERE created_at >= ${opts.from} AND created_at <= ${opts.to}
+		WHERE created_at >= ${from} AND created_at <= ${to}
 		GROUP BY bucket
 		ORDER BY bucket ASC
 	`);

@@ -52,6 +52,45 @@ function isRawBody(body: unknown): body is Uint8Array | ArrayBuffer {
 	return body instanceof Uint8Array || body instanceof ArrayBuffer;
 }
 
+const ENTITY_NOT_FOUND_CODE = 'hawkbit.server.error.repo.entityNotFound';
+const entityNotFoundLoggedAt = new Map<string, number>();
+const ENTITY_NOTFOUND_LOG_TTL_MS = 10 * 60 * 1000;
+
+function logHawkbitApiError(
+	status: number,
+	errorBody: unknown,
+	path: string,
+	method: string,
+): void {
+	const errorCode =
+		typeof errorBody === 'object' && errorBody !== null
+			? (errorBody as { errorCode?: unknown }).errorCode
+			: undefined;
+	if (status === 404 && errorCode === ENTITY_NOT_FOUND_CODE) {
+		const now = Date.now();
+		const last = entityNotFoundLoggedAt.get(path) ?? 0;
+		if (now - last > ENTITY_NOTFOUND_LOG_TTL_MS) {
+			entityNotFoundLoggedAt.set(path, now);
+			appLogger.warn({
+				msg: 'hawkBit entity not found (dangling reference?)',
+				status,
+				endpoint: path,
+				method,
+				error: errorBody,
+				note: 'Entity referenced by the API DB does not exist in this hawkBit instance. Repeats suppressed for 10min.',
+			});
+		}
+		return;
+	}
+	appLogger.error({
+		msg: 'hawkBit API error',
+		status,
+		endpoint: path,
+		method,
+		error: errorBody,
+	});
+}
+
 export async function hawkbitRequest<T>(options: HawkbitRequestOptions): Promise<T> {
 	const { method, path, body, query, headers = {}, timeout } = options;
 	const url = `${hawkbitConfig.baseUrl}${path}${buildQueryString(query)}`;
@@ -94,13 +133,7 @@ export async function hawkbitRequest<T>(options: HawkbitRequestOptions): Promise
 				errorBody = await response.text();
 			}
 
-			appLogger.error({
-				msg: 'hawkBit API error',
-				status: response.status,
-				endpoint: path,
-				method,
-				error: errorBody,
-			});
+			logHawkbitApiError(response.status, errorBody, path, method);
 
 			throw new HawkbitApiError(response.status, errorBody, path);
 		}

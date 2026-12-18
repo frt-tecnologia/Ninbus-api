@@ -286,6 +286,43 @@ export async function runStartupMigrations(databaseUrl?: string) {
 				}
 			}
 
+			if (/^0027_/.test(entry.tag)) {
+				// Table-level check — auth_events is the tier-2 table this migration
+				// creates. Guards the enum ADD VALUEs (not idempotent without IF NOT
+				// EXISTS) and the platform_settings re-statement (snapshot gap from
+				// the hand-made 0026 — tolerated via ignored 42P07/42710).
+				const authEventsTable = await client`SELECT tablename FROM pg_tables
+					WHERE schemaname = 'public' AND tablename = 'auth_events'`;
+				if (authEventsTable.length > 0) {
+					appLogger.info('[MIGRATION] ✓ Already applied: %s', entry.tag);
+					continue;
+				}
+			}
+
+			if (/^0028_/.test(entry.tag)) {
+				// Partition check — the custom migration converts auth_events from
+				// plain (created by 0027) to monthly RANGE partitions. Skips when the
+				// parent is already registered in pg_partitioned_table.
+				const partitioned = await client`SELECT tbl.relname FROM pg_class tbl
+					JOIN pg_partitioned_table pt ON pt.partrelid = tbl.oid
+					WHERE tbl.relname = 'auth_events'`;
+				if (partitioned.length > 0) {
+					appLogger.info('[MIGRATION] ✓ Already applied: %s', entry.tag);
+					continue;
+				}
+			}
+
+			if (/^0029_/.test(entry.tag)) {
+				// Partition check — same conversion for device_connections (0029).
+				const partitioned = await client`SELECT tbl.relname FROM pg_class tbl
+					JOIN pg_partitioned_table pt ON pt.partrelid = tbl.oid
+					WHERE tbl.relname = 'device_connections'`;
+				if (partitioned.length > 0) {
+					appLogger.info('[MIGRATION] ✓ Already applied: %s', entry.tag);
+					continue;
+				}
+			}
+
 			// Apply the migration
 			appLogger.info('[MIGRATION] Applying: %s', entry.tag);
 			const sql = fs.readFileSync(sqlFile, 'utf8');

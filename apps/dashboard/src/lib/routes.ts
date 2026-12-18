@@ -24,6 +24,7 @@ export const ROUTES = {
 	login: '/auth/login',
 	signUp: '/auth/sign-up',
 	resetPassword: '/auth/reset-password',
+	forgotPassword: '/auth/forgot-password',
 } as const;
 
 export type RouteKey = keyof typeof ROUTES;

@@ -46,6 +46,8 @@ export interface CreateDeploymentInput {
 	deviceIds?: string[];
 	categoryIds?: string[];
 	allDevices?: boolean;
+	/** Replace actions the devices are executing (see ./in-flight). */
+	supersede?: boolean;
 }
 
 export async function createDeployment(
@@ -85,6 +87,8 @@ export async function createDeployment(
 		data.artifactType,
 		data.name,
 		targetIds,
+		undefined,
+		{ supersede: data.supersede === true },
 	);
 }
 

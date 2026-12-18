@@ -126,6 +126,36 @@ bootloader rejected the image, the device boots the OLD app and reports
 | Cancel confirmed | canceled | canceled | Canceled |
 | Cancel rejected | cancel_rejected | error | Error |
 
+### 6b. New deployment over an action in flight (409 `TARGET_BUSY`)
+
+Creating a deployment force-closes the targets' active actions before the
+new DS is assigned. If the device is **executing** that action (e.g. writing
+an NFX configuration to the controller over CAN, ~30 s) the close kills it
+under the device: the device finishes the apply, its `closed` feedback is
+rejected by hawkBit (action no longer active) and, until the firmware fix,
+the device kept retrying that `closed` instead of polling, so the new
+deployment showed **"Na Fila" for minutes**.
+
+Guard: `src/modules/deployments/in-flight.ts`, run by
+`deploySoftwareModuleToTargets()` **before** the DS is created.
+
+| Active update action | Device activity | Result |
+|---|---|---|
+| `running` / `scheduled` / `wait_for_confirmation`, no retrieved/download/downloaded in history | (never picked up) | replaced freely |
+| picked up (any other status, or that history) | last server-side activity ≤ `DEPLOY_INFLIGHT_STALE_MS` (default 15 min) | **409 `TARGET_BUSY`** + `busyTargets` |
+| picked up | older than the window (device went offline mid-apply) | replaced freely |
+| `canceling`, inactive or `cancel` type | — | ignored |
+
+- Activity time = status `reportedAt` and action `lastModifiedAt` (server
+  clocks). The status `timestamp` is device-provided (Ninbus: uptime-relative
+  1970 times) and is never used.
+- hawkBit unreachable for a target → the guard fails open for that target.
+- `supersede: true` in the request body (`POST /deployments`,
+  `POST /devices/firmware/update`) replaces in-flight actions anyway; the
+  `deployment.created` audit records `supersededActions`.
+- The super-admin forced push (`POST /api/admin/firmware/deploy`) always
+  supersedes.
+
 ## 7. API Phase Values
 
 The API returns a `phase` field in deployment status responses. Valid values:

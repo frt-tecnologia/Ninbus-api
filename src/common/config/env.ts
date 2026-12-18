@@ -188,13 +188,36 @@ const EnvSchema = Type.Object({
 	// HAWKBIT_MIN_POLLING_TIME in docker-compose, NOT here (the API never reads it).
 	HAWKBIT_POLLING_TIME: Type.Optional(
 		Type.String({
-			default: '00:05:00',
+			default: '00:01:00',
 			pattern: '^\\d{2}:\\d{2}:\\d{2}$',
 			description:
 				'Device polling interval (HH:MM:SS) pushed to hawkBit (system config pollingTime) ' +
-				'and delivered to ALL devices via the DDI root response. Default 00:05:00 (5 min). ' +
+				'and delivered to ALL devices via the DDI root response. Default 00:01:00 (1 min). ' +
 				'Values below hawkBit min-polling-time floor (default 00:00:30) are REJECTED — lower ' +
 				'HAWKBIT_MIN_POLLING_TIME on the hawkBit container for sub-30s demos.',
+		}),
+	),
+	// Grace after a missed poll deadline before hawkBit flags the target overdue
+	// (= offline). Offline latency ~ (polling - elapsed) + this grace + sweep
+	// tick. The firmware retries a failed poll after 45s, so 60s still absorbs
+	// one isolated network failure without flapping.
+	HAWKBIT_POLLING_OVERDUE_TIME: Type.Optional(
+		Type.String({
+			default: '00:01:00',
+			pattern: '^\\d{2}:\\d{2}:\\d{2}$',
+			description:
+				'Grace (HH:MM:SS) after a missed poll before a target counts as offline - pushed to ' +
+				'hawkBit (system config pollingOverdueTime) at startup. Default 00:01:00.',
+		}),
+	),
+	// Offline deadline sweep: every N seconds one FIQL query asks hawkBit only
+	// for targets whose last poll just crossed the overdue deadline. 0 disables
+	// it (the rotating connection pass still detects offline, just later).
+	HAWKBIT_OFFLINE_SWEEP_SEC: Type.Optional(
+		Type.Number({
+			default: 10,
+			minimum: 0,
+			description: 'Offline deadline sweep interval in seconds (0 = disabled). Default 10.',
 		}),
 	),
 
@@ -372,6 +395,10 @@ export function validateEnv(): Env {
 			? Number(process.env['HAWKBIT_SYNC_ACTIVE_WINDOW_SEC'])
 			: undefined,
 		HAWKBIT_POLLING_TIME: process.env['HAWKBIT_POLLING_TIME'],
+		HAWKBIT_POLLING_OVERDUE_TIME: process.env['HAWKBIT_POLLING_OVERDUE_TIME'],
+		HAWKBIT_OFFLINE_SWEEP_SEC: process.env['HAWKBIT_OFFLINE_SWEEP_SEC']
+			? Number(process.env['HAWKBIT_OFFLINE_SWEEP_SEC'])
+			: undefined,
 		ARTIFACT_MAX_SIZE_MB: process.env['ARTIFACT_MAX_SIZE_MB']
 			? Number(process.env['ARTIFACT_MAX_SIZE_MB'])
 			: 50,

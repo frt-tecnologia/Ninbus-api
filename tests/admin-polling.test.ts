@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { createApp } from '../src/app';
+import { hawkbitConfig } from '../src/common/config/hawkbit';
 import {
 	getPollingTimeState,
 	isValidPollingSec,
@@ -92,7 +93,7 @@ describe('Admin global polling time', () => {
 			expect(res.status).toBe(200);
 			const body = await res.json();
 			expect(body.data.source).toBe('env-default');
-			expect(body.data.effectiveSec).toBe(pollingTimeToSeconds('00:05:00'));
+			expect(body.data.effectiveSec).toBe(pollingTimeToSeconds(hawkbitConfig.pollingTime));
 			expect(body.data.updatedAt).toBeNull();
 		});
 	});

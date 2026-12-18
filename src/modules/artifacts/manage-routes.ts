@@ -160,7 +160,7 @@ export const artifactManageRoutes = withAuth(
 		},
 		{
 			auth: true,
-			companyRole: 'manager',
+			requireCapability: 'releases.delete',
 			params: t.Object({
 				companyId: t.String({ format: 'uuid' }),
 				artifactId: t.String({ description: 'hawkBit Software Module ID' }),
@@ -208,7 +208,7 @@ export const artifactManageRoutes = withAuth(
 		},
 		{
 			auth: true,
-			companyRole: 'operator',
+			requireCapability: 'rollouts.create',
 			params: t.Object({
 				companyId: t.String({ format: 'uuid' }),
 				artifactId: t.String({ description: 'hawkBit Software Module ID' }),
@@ -284,7 +284,7 @@ export const artifactManageRoutes = withAuth(
 		},
 		{
 			auth: true,
-			companyRole: 'operator',
+			requireCapability: 'rollouts.create',
 			params: t.Object({
 				companyId: t.String({ format: 'uuid' }),
 				artifactId: t.String({ description: 'hawkBit Software Module ID' }),

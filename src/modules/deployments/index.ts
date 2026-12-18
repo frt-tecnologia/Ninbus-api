@@ -1,3 +1,4 @@
+import { missingCapability } from '@common/auth/forbidden';
 import { NINBUS_ARTIFACT_TYPE_META } from '@common/hawkbit/client';
 import { HawkbitApiError } from '@common/hawkbit/http';
 import { appLogger } from '@common/logger';
@@ -181,7 +182,7 @@ export const deploymentsModule = withAuth(
 		},
 		{
 			auth: true,
-			companyRole: 'operator',
+			requireCapability: 'rollouts.create',
 			params: t.Object({ companyId: t.String({ format: 'uuid' }) }),
 			body: createOtaDeploymentSchema,
 			detail: {
@@ -283,7 +284,13 @@ export const deploymentsModule = withAuth(
 	// DELETE /:deploymentId — Delete deployment
 	.delete(
 		'/:deploymentId',
-		async ({ params, query, user, set }) => {
+		async ({ params, query, user, set, companyPermissions, companyRole }: any) => {
+			// Cancelling needs rollouts.abort (route check); deleting the history
+			// entry for good is a separate capability.
+			if (query.purge === 'true' && !companyPermissions?.has('rollouts.delete')) {
+				set.status = 403;
+				return missingCapability('rollouts.delete', companyRole);
+			}
 			try {
 				const dsId = Number(params.deploymentId);
 				// Default (the route the mobile app already calls): cancel and KEEP the
@@ -336,7 +343,7 @@ export const deploymentsModule = withAuth(
 		},
 		{
 			auth: true,
-			companyRole: 'manager',
+			requireCapability: 'rollouts.abort',
 			params: t.Object({
 				companyId: t.String({ format: 'uuid' }),
 				deploymentId: t.String({ description: 'hawkBit Distribution Set ID' }),
@@ -354,7 +361,8 @@ export const deploymentsModule = withAuth(
 					'closed, so devices stop being offered it, and the deployment stays listed with ' +
 					'status "canceled" (record, Distribution Set and artifact are kept). Idempotent. ' +
 					'With ?purge=true: deletes the Distribution Set and the local record. ' +
-					'Requires manager role or above.',
+					'Cancel requires the rollouts.abort capability (operator by default); ' +
+					'?purge=true also requires rollouts.delete (manager by default).',
 			},
 			response: {
 				200: GenericActionResponseSchema,

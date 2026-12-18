@@ -93,7 +93,7 @@ export const artifactCategoryRoutes = withAuth(
 		},
 		{
 			auth: true,
-			companyRole: 'operator',
+			requireCapability: 'rollouts.create',
 			params: artifactParams,
 			body: assignArtifactCategoriesSchema,
 			detail: {
@@ -134,7 +134,7 @@ export const artifactCategoryRoutes = withAuth(
 		},
 		{
 			auth: true,
-			companyRole: 'operator',
+			requireCapability: 'rollouts.create',
 			params: artifactCategoryParams,
 			detail: { tags: ['Artifacts'], summary: 'Remove a single group from artifact' },
 			response: {

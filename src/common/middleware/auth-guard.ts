@@ -1,9 +1,16 @@
 import {
 	CAPABILITIES,
 	type Capability,
-	hasCapability,
 	normalizeRole,
+	resolvePermissions,
 } from '@common/auth/capabilities';
+import {
+	companySuspended,
+	FORBIDDEN_CODES,
+	missingCapability,
+	notMember,
+	roleInsufficient,
+} from '@common/auth/forbidden';
 import { auth } from '@common/config/auth';
 import { env } from '@common/config/env';
 import { db } from '@common/db';
@@ -25,6 +32,35 @@ const ROLE_HIERARCHY: Record<string, number> = {
  * Platform-level admin — can manage ALL companies, devices, and users.
  * This is NOT a company-scoped role; it's a system-wide privilege.
  */
+/**
+ * Effective capabilities of a member in a company: role defaults merged with
+ * the company's override policy (company_role_policies). Null when the user
+ * is not a member. Super admins are handled by the callers.
+ */
+export async function resolveCompanyPermissions(
+	userId: string,
+	companyId: string,
+): Promise<{ role: string; granted: Set<Capability>; companyStatus: string } | null> {
+	const [row] = await db
+		.select({ role: companyMembers.role, companyStatus: companies.status })
+		.from(companyMembers)
+		.innerJoin(companies, eq(companyMembers.companyId, companies.id))
+		.where(and(eq(companyMembers.companyId, companyId), eq(companyMembers.userId, userId)));
+	if (!row) return null;
+	const role = normalizeRole(row.role) ?? 'observer';
+	const [policy] = await db
+		.select({ overrides: companyRolePolicies.overrides })
+		.from(companyRolePolicies)
+		.where(
+			and(eq(companyRolePolicies.companyId, companyId), eq(companyRolePolicies.role, row.role)),
+		);
+	return {
+		role: row.role,
+		granted: resolvePermissions(role, policy?.overrides ?? null),
+		companyStatus: row.companyStatus,
+	};
+}
+
 export function isSuperAdmin(email: string | null | undefined): boolean {
 	if (!email) return false;
 	return env.SUPER_ADMIN_EMAILS.map((e) => e.toLowerCase()).includes(email.toLowerCase());
@@ -107,6 +143,7 @@ export function withAuth<T extends Elysia<any, any, any, any, any, any, any>>(ap
 							set.status = 403;
 							return {
 								error: 'Forbidden',
+								code: FORBIDDEN_CODES.superAdminRequired,
 								message: 'Platform admin access required',
 							};
 						}
@@ -130,42 +167,30 @@ export function withAuth<T extends Elysia<any, any, any, any, any, any, any>>(ap
 							return { companyPermissions: undefined };
 						}
 						if (isSuperAdmin(user.email)) {
-							return { companyPermissions: new Set(CAPABILITIES) };
+							return {
+								companyPermissions: new Set<Capability>(CAPABILITIES),
+								companyRole: 'owner',
+								companyId: params.companyId,
+							};
 						}
-						const [row] = await db
-							.select({ role: companyMembers.role })
-							.from(companyMembers)
-							.where(
-								and(
-									eq(companyMembers.companyId, params.companyId),
-									eq(companyMembers.userId, user.id),
-								),
-							);
-						if (!row) return { companyPermissions: undefined };
-
-						const role = normalizeRole(row.role) ?? 'observer';
-						const [policy] = await db
-							.select({ overrides: companyRolePolicies.overrides })
-							.from(companyRolePolicies)
-							.where(
-								and(
-									eq(companyRolePolicies.companyId, params.companyId),
-									eq(companyRolePolicies.role, row.role),
-								),
-							);
-
+						const permissions = await resolveCompanyPermissions(user.id, params.companyId);
+						if (!permissions) return { companyPermissions: undefined };
 						return {
-							companyPermissions: hasCapability(
-								role,
-								capability as Capability,
-								policy?.overrides ?? null,
-							)
-								? new Set(CAPABILITIES)
-								: null,
-							companyRole: row.role as string,
+							companyPermissions: permissions.granted,
+							companyRole: permissions.role,
+							companyId: params.companyId,
+							companyStatus: permissions.companyStatus,
 						};
 					},
-					beforeHandle: async ({ user, params, set, companyPermissions }: any) => {
+					beforeHandle: async ({
+						user,
+						params,
+						set,
+						request,
+						companyPermissions,
+						companyRole,
+						companyStatus,
+					}: any) => {
 						if (!user) {
 							set.status = 401;
 							return { error: 'Unauthorized', message: 'Authentication required' };
@@ -174,16 +199,18 @@ export function withAuth<T extends Elysia<any, any, any, any, any, any, any>>(ap
 							set.status = 400;
 							return { error: 'Bad Request', message: 'Company ID is required' };
 						}
+						if (isSuperAdmin(user.email)) return;
 						if (companyPermissions === undefined) {
 							set.status = 403;
-							return { error: 'Forbidden', message: 'You are not a member of this company' };
+							return notMember();
 						}
-						if (companyPermissions === null) {
+						if (companyStatus === 'suspended' && request.method !== 'GET') {
 							set.status = 403;
-							return {
-								error: 'Forbidden',
-								message: `Missing capability: '${capability}'`,
-							};
+							return companySuspended();
+						}
+						if (!companyPermissions.has(capability as Capability)) {
+							set.status = 403;
+							return missingCapability(capability as Capability, companyRole);
 						}
 					},
 				};
@@ -266,16 +293,13 @@ export function withAuth<T extends Elysia<any, any, any, any, any, any, any>>(ap
 
 						if (_membershipDenied) {
 							set.status = 403;
-							return { error: 'Forbidden', message: 'You are not a member of this company' };
+							return notMember();
 						}
 
 						// Suspended companies block write operations (GET is always allowed for members).
 						if (companyStatus === 'suspended' && request.method !== 'GET') {
 							set.status = 403;
-							return {
-								error: 'Forbidden',
-								message: 'This company is suspended. Write operations are blocked.',
-							};
+							return companySuspended();
 						}
 
 						if (!derivedRole) return;
@@ -287,10 +311,7 @@ export function withAuth<T extends Elysia<any, any, any, any, any, any, any>>(ap
 
 						if (userLevel < requiredLevel) {
 							set.status = 403;
-							return {
-								error: 'Forbidden',
-								message: `Role '${derivedRole}' is insufficient. Minimum required: '${minimumRole}'`,
-							};
+							return roleInsufficient(derivedRole, minimum);
 						}
 						// Returns undefined = passes to handler
 					},

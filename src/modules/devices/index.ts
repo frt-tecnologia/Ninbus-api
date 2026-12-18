@@ -129,7 +129,7 @@ export const devicesModule = withAuth(new Elysia({ prefix: '/api/companies/:comp
 		},
 		{
 			auth: true,
-			companyRole: 'operator',
+			requireCapability: 'devices.write',
 			params: companyParams,
 			body: registerDeviceSchema,
 			detail: {
@@ -202,7 +202,7 @@ export const devicesModule = withAuth(new Elysia({ prefix: '/api/companies/:comp
 		},
 		{
 			auth: true,
-			companyRole: 'operator',
+			requireCapability: 'devices.write',
 			params: deviceParams,
 			body: updateDeviceSchema,
 			detail: {
@@ -246,7 +246,7 @@ export const devicesModule = withAuth(new Elysia({ prefix: '/api/companies/:comp
 		},
 		{
 			auth: true,
-			companyRole: 'operator',
+			requireCapability: 'devices.write',
 			params: deviceParams,
 			body: patchDeviceSchema,
 			detail: {
@@ -305,7 +305,7 @@ export const devicesModule = withAuth(new Elysia({ prefix: '/api/companies/:comp
 		},
 		{
 			auth: true,
-			companyRole: 'manager',
+			requireCapability: 'devices.delete',
 			params: deviceParams,
 			detail: {
 				tags: ['Devices'],
@@ -350,7 +350,7 @@ export const devicesModule = withAuth(new Elysia({ prefix: '/api/companies/:comp
 		},
 		{
 			auth: true,
-			companyRole: 'operator',
+			requireCapability: 'devices.write',
 			params: deviceParams,
 			body: linkDeviceSchema,
 			detail: {

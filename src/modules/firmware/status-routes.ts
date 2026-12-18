@@ -95,7 +95,7 @@ export const firmwareStatusRoutes = withAuth(
 		},
 		{
 			auth: true,
-			companyRole: 'operator',
+			requireCapability: 'rollouts.create',
 			params: t.Object({ companyId: t.String({ format: 'uuid' }) }),
 			body: TriggerFirmwareUpdateSchema,
 			detail: {

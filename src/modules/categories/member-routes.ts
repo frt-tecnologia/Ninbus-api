@@ -97,7 +97,7 @@ export const categoryMemberRoutes = withAuth(
 		},
 		{
 			auth: true,
-			companyRole: 'operator',
+			requireCapability: 'groups.manage',
 			params: t.Object({
 				companyId: t.String({ format: 'uuid' }),
 				categoryId: t.String({ format: 'uuid' }),
@@ -151,7 +151,7 @@ export const categoryMemberRoutes = withAuth(
 		},
 		{
 			auth: true,
-			companyRole: 'operator',
+			requireCapability: 'groups.manage',
 			params: t.Object({
 				companyId: t.String({ format: 'uuid' }),
 				categoryId: t.String({ format: 'uuid' }),
@@ -204,7 +204,7 @@ export const categoryMemberRoutes = withAuth(
 		},
 		{
 			auth: true,
-			companyRole: 'operator',
+			requireCapability: 'groups.manage',
 			params: t.Object({
 				companyId: t.String({ format: 'uuid' }),
 				categoryId: t.String({ format: 'uuid' }),

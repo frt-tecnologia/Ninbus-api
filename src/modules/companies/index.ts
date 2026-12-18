@@ -153,7 +153,7 @@ export const companiesModule = withAuth(new Elysia({ prefix: '/api/companies' })
 		},
 		{
 			auth: true,
-			companyRole: 'manager',
+			requireCapability: 'company.settings',
 			params: t.Object({ companyId: t.String({ format: 'uuid', description: 'Company ID' }) }),
 			body: UpdateCompanyBodySchema,
 			detail: {
@@ -188,7 +188,7 @@ export const companiesModule = withAuth(new Elysia({ prefix: '/api/companies' })
 		},
 		{
 			auth: true,
-			companyRole: 'owner',
+			requireCapability: 'company.delete',
 			params: t.Object({ companyId: t.String({ format: 'uuid', description: 'Company ID' }) }),
 			detail: {
 				tags: ['Companies'],

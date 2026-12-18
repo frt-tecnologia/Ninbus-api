@@ -89,7 +89,7 @@ export const companyMemberRoutes = withAuth(
 		},
 		{
 			auth: true,
-			companyRole: 'manager',
+			requireCapability: 'members.manage',
 			params: t.Object({ companyId: t.String({ format: 'uuid', description: 'Company ID' }) }),
 			body: designateMemberSchema,
 			detail: {
@@ -137,7 +137,7 @@ export const companyMemberRoutes = withAuth(
 		},
 		{
 			auth: true,
-			companyRole: 'manager',
+			requireCapability: 'members.manage',
 			params: t.Object({
 				companyId: t.String({ format: 'uuid', description: 'Company ID' }),
 				userId: t.String({ description: 'User ID to update' }),
@@ -181,7 +181,7 @@ export const companyMemberRoutes = withAuth(
 		},
 		{
 			auth: true,
-			companyRole: 'manager',
+			requireCapability: 'members.manage',
 			params: t.Object({
 				companyId: t.String({ format: 'uuid', description: 'Company ID' }),
 				userId: t.String({ description: 'User ID to remove' }),

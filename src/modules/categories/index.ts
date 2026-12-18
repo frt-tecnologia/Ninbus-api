@@ -74,7 +74,7 @@ export const categoriesModule = withAuth(
 		},
 		{
 			auth: true,
-			companyRole: 'operator',
+			requireCapability: 'groups.manage',
 			params: t.Object({ companyId: t.String({ format: 'uuid' }) }),
 			body: createCategorySchema,
 			detail: {
@@ -140,7 +140,7 @@ export const categoriesModule = withAuth(
 		},
 		{
 			auth: true,
-			companyRole: 'operator',
+			requireCapability: 'groups.manage',
 			params: t.Object({
 				companyId: t.String({ format: 'uuid' }),
 				categoryId: t.String({ format: 'uuid' }),
@@ -179,7 +179,7 @@ export const categoriesModule = withAuth(
 		},
 		{
 			auth: true,
-			companyRole: 'manager',
+			requireCapability: 'groups.manage',
 			params: t.Object({
 				companyId: t.String({ format: 'uuid' }),
 				categoryId: t.String({ format: 'uuid' }),
@@ -187,7 +187,8 @@ export const categoriesModule = withAuth(
 			detail: {
 				tags: ['Categories'],
 				summary: 'Delete category',
-				description: 'Deletes a category. Requires manager role or above.',
+				description:
+					'Deletes a category. Requires the groups.manage capability (operator by default).',
 			},
 			response: {
 				200: CategoryDeleteResponseSchema,

@@ -177,7 +177,7 @@ export const deviceHawkbitRoutes = withAuth(
 		},
 		{
 			auth: true,
-			companyRole: 'operator',
+			requireCapability: 'rollouts.abort',
 			params: t.Object({
 				companyId: t.String({ format: 'uuid' }),
 				deviceId: t.String({ format: 'uuid' }),

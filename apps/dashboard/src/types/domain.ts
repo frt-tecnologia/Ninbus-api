@@ -146,6 +146,8 @@ export interface EnrichedDeployment {
 	artifactName?: string;
 	artifactVersion?: string;
 	artifactOriginalFile?: string;
+	/** Epoch ms when someone cancelled it (kept in the list as "canceled"). */
+	canceledAt?: number | null;
 	targetCount?: number;
 	targetIds?: string[];
 	/** Client-side tag: the owning company for cross-company ("all") views.

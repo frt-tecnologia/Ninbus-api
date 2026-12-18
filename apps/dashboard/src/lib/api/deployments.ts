@@ -27,8 +27,16 @@ export const deploymentService = {
 	},
 
 	/** DELETE /companies/:companyId/deployments/:deploymentId — removes a rollout (admin role). */
-	async remove(companyId: string, deploymentId: string | number): Promise<ActionResponse> {
+	/** Cancel: stops pending devices and keeps the deployment in the history. */
+	async cancel(companyId: string, deploymentId: string | number): Promise<ActionResponse> {
 		return http.delete<ActionResponse>(`/companies/${companyId}/deployments/${deploymentId}`);
+	},
+
+	/** Delete for good, history included. */
+	async remove(companyId: string, deploymentId: string | number): Promise<ActionResponse> {
+		return http.delete<ActionResponse>(`/companies/${companyId}/deployments/${deploymentId}`, {
+			purge: 'true',
+		});
 	},
 
 	/** Per-target status for a deployment (which devices updated / failed). */

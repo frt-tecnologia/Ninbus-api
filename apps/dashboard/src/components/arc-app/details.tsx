@@ -4,7 +4,17 @@
  * Every write is a SafeAction (hold-to-confirm gated on server response) or
  * an InlineEdit whose onSave returns the real promise.
  */
-import { EyeOff, MailX, PlugZap, Send, ShieldCheck, Trash2, Unlink, UserMinus } from 'lucide-react';
+import {
+	Ban,
+	EyeOff,
+	MailX,
+	PlugZap,
+	Send,
+	ShieldCheck,
+	Trash2,
+	Unlink,
+	UserMinus,
+} from 'lucide-react';
 import * as React from 'react';
 import { CopyButton } from '@/components/arc/copy-button/copy-button';
 import { InlineEdit } from '@/components/arc/inline-edit/inline-edit';
@@ -652,11 +662,23 @@ export function RolloutDetails({
 							{ key: 'message', label: 'Última mensagem' },
 						]}
 					/>
+					{['pending', 'in_progress'].includes(String(deployment.status)) && (
+						<SafeAction
+							label="cancelar atualização"
+							icon={<Ban strokeWidth={1.75} />}
+							danger
+							description="Os dispositivos que ainda não receberam deixam de recebê-la. A atualização continua na lista como cancelada. Um dispositivo que já está instalando pode concluir."
+							onConfirm={async () => {
+								await deploymentService.cancel(companyId, String(deployment.id));
+								emitDataChanged();
+							}}
+						/>
+					)}
 					<SafeAction
-						label="excluir atualização"
+						label="excluir do histórico"
 						icon={<Trash2 strokeWidth={1.75} />}
 						danger
-						description="Exclui a atualização. Mantém o histórico dos dispositivos."
+						description="Remove a atualização e o resultado por dispositivo de forma definitiva."
 						onConfirm={async () => {
 							await deploymentService.remove(companyId, String(deployment.id));
 							emitDataChanged();

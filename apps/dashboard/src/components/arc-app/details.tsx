@@ -42,6 +42,7 @@ import type {
 	EnrichedDeployment,
 	FirmwareRelease,
 	PendingDesignation,
+	TargetDeploymentStatus,
 	User,
 } from '@/types/domain';
 import s from './app.module.css';
@@ -566,6 +567,30 @@ function toastBinKept(message?: string) {
 
 // ── atualização (deployment) ───────────────────────────────────────────────
 
+/**
+ * Row status of a device in THIS deployment. Driven by the API `outcome`;
+ * never by `updateStatus`, which is the device's current state ("in_sync"
+ * for a device that never received a cancelled update).
+ */
+const deviceResult = (t: TargetDeploymentStatus): string => {
+	switch (t.outcome) {
+		case 'installed':
+			return 'installed';
+		case 'failed':
+			return 'error';
+		case 'canceled':
+			return 'canceled';
+		case 'in_progress':
+			return t.action?.phase ?? 'in_progress';
+		case 'pending':
+			return 'assigned';
+		case 'unknown':
+			return 'unknown';
+		default:
+			return t.action?.phase ?? 'unknown';
+	}
+};
+
 /** Phase to waffle category: exactly one bucket per target; sum = total. */
 const waffleCategoryOf = (phase: string): string => {
 	if (phase === 'installed') return 'done';
@@ -600,7 +625,7 @@ export function RolloutDetails({
 		id: t.controllerId,
 		name: t.name,
 		serial: t.controllerId,
-		status: t.action?.phase ?? t.updateStatus ?? 'unknown',
+		status: deviceResult(t),
 		message: t.action?.message ?? '',
 	}));
 

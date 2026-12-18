@@ -16,6 +16,7 @@ export { deleteArtifact, resolveLockStatus } from './lock-resolution';
 export { uploadArtifact } from './upload';
 
 // Local import for internal use (re-export does NOT create a local binding)
+import { getLockIndex, type LockIndex } from './lock-index';
 import { resolveLockStatus } from './lock-resolution';
 import { ARTIFACT_ALLOWED_EXTENSIONS, ARTIFACT_MAX_SIZE_BYTES } from './schemas';
 
@@ -122,10 +123,19 @@ function extractDisplayName(sm: HawkbitSoftwareModule): string {
  * priority over the hawkBit SM compound-description parse; `extractDisplayName`
  * is only a fallback for SMs without a local record (legacy / out-of-band).
  */
+/** Used when the lock index cannot be built: locked artifacts are not deletable. */
+const UNKNOWN_LOCKS: LockIndex = {
+	blockingFor: () => [],
+	classify: () => ({ isActive: true, total: 0, done: 0 }),
+	lockStatusFor: (_smId, smLocked) => ({ lockedByDistributionSets: [], deletable: !smLocked }),
+};
+
 export async function enrichSoftwareModule(
 	sm: HawkbitSoftwareModule,
 	companyId?: string,
 	local?: ArtifactDisplayMeta,
+	/** Lock index already built for this request (listing): avoids one lookup per artifact. */
+	lockIndex?: LockIndex,
 ): Promise<EnrichedSoftwareModule> {
 	const artifactType = resolveArtifactType(sm);
 	let smArtifacts: HawkbitArtifact[] = [];
@@ -137,9 +147,11 @@ export async function enrichSoftwareModule(
 	const totalSize = smArtifacts.reduce((s, a) => s + (a.size ?? 0), 0);
 
 	// Only resolve lock status if companyId provided and SM is locked (avoids unnecessary API calls)
-	const lockInfo = companyId
-		? await resolveLockStatus(companyId, sm.id, sm.locked ?? false)
-		: { lockedByDistributionSets: [], deletable: true };
+	const lockInfo = lockIndex
+		? lockIndex.lockStatusFor(sm.id, sm.locked ?? false)
+		: companyId
+			? await resolveLockStatus(companyId, sm.id, sm.locked ?? false)
+			: { lockedByDistributionSets: [], deletable: true };
 
 	return {
 		...sm,
@@ -232,8 +244,12 @@ export async function listArtifacts(
 				{ name: a.name, description: a.description },
 			]),
 		);
+		// One lock index for the whole listing (only needed if anything is locked).
+		const lockIndex = hawkbitSMs.some((sm) => sm.locked)
+			? await getLockIndex(companyId).catch(() => UNKNOWN_LOCKS)
+			: undefined;
 		const enriched = await Promise.all(
-			hawkbitSMs.map((sm) => enrichSoftwareModule(sm, companyId, localById.get(sm.id))),
+			hawkbitSMs.map((sm) => enrichSoftwareModule(sm, companyId, localById.get(sm.id), lockIndex)),
 		);
 		return { data: enriched, total: enriched.length };
 	} catch (hbError: any) {

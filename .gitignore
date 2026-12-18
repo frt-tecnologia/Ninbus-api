@@ -99,6 +99,9 @@ certbot/www/*
 
 # Lock files
 package-lock.json
+# The dashboard image installs with `npm ci`: its lock must be versioned so
+# every build gets the same audited dependency tree.
+!apps/dashboard/package-lock.json
 yarn.lock
 pnpm-lock.yaml
 

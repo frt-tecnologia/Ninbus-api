@@ -18,6 +18,7 @@ import {
 	hawkbitTargets,
 } from '@common/hawkbit/client';
 import { appLogger } from '@common/logger';
+import { invalidateLockIndex } from '@modules/artifacts/lock-index';
 import { eq } from 'drizzle-orm';
 import { forceCloseActiveActions, forceCloseCancelActions } from './actions';
 import { type BusyTarget, DeploymentTargetBusyError } from './errors';
@@ -201,6 +202,8 @@ export async function deploySoftwareModuleToTargets(
 	});
 
 	appLogger.info('[DEPLOY] Registered DS %d for company %s', ds.id, companyId);
+	// The new DS locks its artifact: drop the cached artifact lock index.
+	invalidateLockIndex(companyId);
 
 	appLogger.info(
 		`[DEPLOY] "${deploymentName}" (DS #${ds.id}): ${verifiedCount}/${targetIds.length} verified.`,

@@ -62,3 +62,92 @@ export async function resolveActionStatus(
 		message: action.status,
 	};
 }
+
+// ---------------------------------------------------------------------------
+// Per-device outcome of ONE deployment
+// ---------------------------------------------------------------------------
+
+/**
+ * What happened to a device in this deployment. Unlike `updateStatus` (the
+ * device's CURRENT overall hawkBit state, e.g. "in_sync" for any device with
+ * nothing pending), this answers "did THIS deployment reach the device":
+ *   installed   — the device reported success for this deployment
+ *   failed      — the device reported an error
+ *   canceled    — cancelled before the device installed it
+ *   in_progress — the device is downloading / installing
+ *   pending     — assigned, the device has not picked it up yet
+ *   unknown     — no record left (e.g. hawkBit data removed, no snapshot)
+ */
+export type DeploymentOutcome =
+	| 'installed'
+	| 'failed'
+	| 'canceled'
+	| 'in_progress'
+	| 'pending'
+	| 'unknown';
+
+interface OutcomeAction {
+	id: number;
+	type: string;
+	active: boolean;
+	status: string;
+	createdAt?: number;
+	phase: string;
+	progress: number | null;
+	message: string;
+}
+
+/** Outcome from the per-device action (snapshot or hawkBit), before cancellation. */
+export function outcomeOfAction(action: OutcomeAction | null): DeploymentOutcome {
+	if (!action) return 'unknown';
+	switch (action.phase) {
+		case 'installed':
+			return 'installed';
+		case 'error':
+			return 'failed';
+		case 'canceled':
+			return 'canceled';
+		case 'downloading':
+		case 'downloaded':
+		case 'installing':
+		case 'rebooting':
+			return 'in_progress';
+		case 'assigned':
+		case 'pending':
+			return 'pending';
+	}
+	if (/^cancel/i.test(action.status) || action.type === 'cancel') return 'canceled';
+	if (/^(error|warning)$/i.test(action.status)) return 'failed';
+	return action.active ? 'pending' : 'unknown';
+}
+
+/**
+ * Final outcome + the action to return, given whether the WHOLE deployment was
+ * cancelled. A cancelled deployment never reports a device as anything but
+ * installed, failed or canceled: devices that had not finished are canceled,
+ * and when hawkBit no longer has their action (DS deleted, cleaned up) a
+ * canceled action is synthesized so every client shows "canceled" rather than
+ * falling back to the device's current state.
+ */
+export function resolveDeviceOutcome<A extends OutcomeAction>(
+	action: A | null,
+	deploymentCanceled: boolean,
+): { outcome: DeploymentOutcome; action: A | OutcomeAction | null } {
+	const outcome = outcomeOfAction(action);
+	if (!deploymentCanceled || outcome === 'installed' || outcome === 'failed') {
+		return { outcome, action };
+	}
+	return {
+		outcome: 'canceled',
+		action: {
+			id: action?.id ?? 0,
+			type: 'cancel',
+			active: false,
+			status: 'canceled',
+			createdAt: action?.createdAt,
+			phase: 'canceled',
+			progress: null,
+			message: 'canceled',
+		},
+	};
+}

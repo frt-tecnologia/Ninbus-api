@@ -47,6 +47,7 @@ import type {
 } from '@/types/domain';
 import s from './app.module.css';
 import { ConnectionHistorySection } from './connection-history-section';
+import { DeviceTrailDetails } from './device-trail';
 import {
 	Alert,
 	type AnyRow,
@@ -57,6 +58,7 @@ import {
 	roleOptions,
 	SafeAction,
 	Status,
+	Surface,
 	stamp,
 } from './primitives';
 import { WaffleChart } from './waffle-chart';
@@ -621,10 +623,13 @@ export function RolloutDetails({
 	);
 
 	const [wafflePick, setWafflePick] = React.useState<string | null>(null);
+	const [picked, setPicked] = React.useState<string | null>(null);
+	const pickedTarget = statuses.data?.data.find((t) => t.controllerId === picked) ?? null;
 	const allRows: AnyRow[] = (statuses.data?.data ?? []).map((t) => ({
 		id: t.controllerId,
 		name: t.name,
-		serial: t.controllerId,
+		// Nominal serial only — the HEX controllerId never goes on screen.
+		serial: t.serialDisplay ?? '',
 		status: deviceResult(t),
 		message: t.action?.message ?? '',
 	}));
@@ -677,7 +682,7 @@ export function RolloutDetails({
 								key: 'name',
 								label: 'Dispositivo',
 								render: (_, r) => (
-									<button type="button" className={s.link} onClick={() => openDevice(r.id)}>
+									<button type="button" className={s.link} onClick={() => setPicked(r.id)}>
 										{r.name}
 										<span className={`${s.cellSub} ${s.mono}`}>{r.serial}</span>
 									</button>
@@ -699,6 +704,21 @@ export function RolloutDetails({
 							}}
 						/>
 					)}
+					<Surface
+						open={!!pickedTarget}
+						onClose={() => setPicked(null)}
+						title={pickedTarget?.name ?? 'Dispositivo'}
+						description="Reportes deste dispositivo nesta atualização"
+					>
+						{pickedTarget && (
+							<DeviceTrailDetails
+								companyId={companyId}
+								deploymentId={String(deployment.id)}
+								target={pickedTarget}
+								onOpenDevice={() => openDevice(pickedTarget.controllerId)}
+							/>
+						)}
+					</Surface>
 					<SafeAction
 						label="excluir do histórico"
 						icon={<Trash2 strokeWidth={1.75} />}

@@ -164,12 +164,29 @@ export interface TargetActionStatus {
 	status: string;
 	phase: DeploymentPhase | string;
 	progress: number | null;
+	/** Latest message; the pt-BR diagnostic text when `diagnostic` is set. */
 	message: string;
+	diagnostic?: OtaDiagnostic;
+}
+
+/** Why a device is stuck or failed (API `diagnostic`; stable `code`). */
+export interface OtaDiagnostic {
+	code: string;
+	/** device = the firmware reported it; inferred = deduced from the history. */
+	source: 'device' | 'inferred';
+	reason?: string;
+	attempt?: number;
+	errorCode?: number;
+	since?: number;
+	deviceMessage?: string;
 }
 
 /** Per-target deployment status (controllerId + its action phase/progress). */
 export interface TargetDeploymentStatus {
+	/** hawkBit HEX id — for API calls only, never on screen. */
 	controllerId: string;
+	/** Nominal serial to show people (e.g. 26.C.15.001.03414). */
+	serialDisplay?: string;
 	name: string;
 	/** Device's CURRENT state (in_sync = nothing pending), not this deployment's result. */
 	updateStatus: string;
@@ -191,20 +208,29 @@ export type DeploymentPhase =
 	| 'canceled'
 	| 'unknown';
 
+/** One hawkBit status report of an action (type = download, running, finished…). */
 export interface StatusTrailEntry {
+	id?: number;
+	type?: string;
+	messages?: string[];
 	phase: DeploymentPhase | string;
-	reportedAt?: string | number;
+	reportedAt?: string | number | null;
 	displayMessage?: string;
 	progress?: number | null;
 }
 
 export interface TargetStatusTrail {
 	controllerId?: string;
+	serialDisplay?: string;
 	name?: string;
 	actionId?: number;
+	actionStatus?: string;
+	active?: boolean;
 	phase: DeploymentPhase | string;
 	progress?: number | null;
 	currentMessage?: string;
+	diagnostic?: OtaDiagnostic;
+	/** Oldest → newest. */
 	trail: StatusTrailEntry[];
 }
 

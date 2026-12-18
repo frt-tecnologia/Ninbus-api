@@ -11,9 +11,11 @@
  * - ReleaseForm      → POST /admin/firmware (single multipart upload on publish)
  * - RolloutForm      → firmwareService.deploy(deviceIds, type, releaseId)
  */
-import { Link2, Send } from 'lucide-react';
+import { Link2, Rocket, Send, Upload } from 'lucide-react';
+import Link from 'next/link';
 import { type FormEvent, useState } from 'react';
 import { toast } from 'sonner';
+import { Checkbox } from '@/components/arc/checkbox/checkbox';
 import { FileDropzone } from '@/components/arc/file-dropzone/file-dropzone';
 import { Input } from '@/components/arc/input/input';
 import { MorphSelect } from '@/components/arc/morph-select/morph-select';
@@ -346,29 +348,63 @@ export function AssignForm({
 }) {
 	const [company, setCompany] = useState(initialCompany ?? '');
 	const [group, setGroup] = useState('');
-	const selected = preselected ?? [];
+	// Opened from a company (no table selection): pick the devices here.
+	const [picked, setPicked] = useState<string[]>([]);
+	const [query, setQuery] = useState('');
+	const selected = preselected ?? picked;
 	const [error, setError] = useState('');
 
 	const companyName = companies.find((c) => c.id === company)?.name ?? '';
 	const groupName = groupsByCompany(company).find((g) => g.id === group)?.name ?? '';
+	const q = query.trim().toLowerCase();
+	const candidates = preselected
+		? []
+		: devices
+				.filter((d) => d.companyId !== company)
+				.filter(
+					(d) =>
+						!q ||
+						[d.name, d.serialNumber, d.serialDisplay].some((v) => v?.toLowerCase().includes(q)),
+				)
+				// Unassigned first: those are the ones that can be linked right away.
+				.sort((a, b) => Number(!!a.companyId) - Number(!!b.companyId))
+				.slice(0, 50);
+	const nameOf = (id: string | null | undefined) =>
+		companies.find((c) => c.id === id)?.name ?? 'outra empresa';
+
+	// A device belongs to one company at a time: the API refuses a claim while
+	// another company holds it. Split the batch up front instead of failing
+	// halfway, and tell the person how to move those devices.
+	const chosen = devices.filter((d) => selected.includes(d.id));
+	const blocked = company ? chosen.filter((d) => d.companyId && d.companyId !== company) : [];
+	const eligible = chosen.filter((d) => !blocked.includes(d));
 
 	async function assign() {
 		setError('');
+		const linked: string[] = [];
 		try {
-			const chosen = devices.filter((d) => selected.includes(d.id));
-			for (const d of chosen) {
+			for (const d of eligible) {
 				if (d.companyId !== company && d.serialNumber) {
 					await deviceService.claim(company, { serialNumber: d.serialNumber, name: d.name });
 				}
+				linked.push(d.id);
 			}
-			if (group) {
-				await categoryService.addMembers(company, group, selected);
+			if (group && linked.length) {
+				await categoryService.addMembers(company, group, linked);
 			}
-			toast.success(`${selected.length} dispositivo(s) vinculados.`);
+			toast.success(
+				`${linked.length} ${linked.length === 1 ? 'dispositivo vinculado' : 'dispositivos vinculados'}.`,
+			);
 			emitDataChanged();
 			done();
 		} catch (err) {
-			setError(err instanceof Error ? err.message : 'Falha ao vincular dispositivos.');
+			if (linked.length) emitDataChanged();
+			const reason = assignError(err);
+			setError(
+				linked.length
+					? `${linked.length} de ${eligible.length} vinculados. Parou em um dispositivo: ${reason}`
+					: reason,
+			);
 		}
 	}
 
@@ -397,20 +433,90 @@ export function AssignForm({
 					})),
 				]}
 			/>
-			<p className={s.footnote}>
-				{selected.length} dispositivo(s) → {companyName || 'escolha uma empresa'}
-				{groupName ? ` → ${groupName}` : ''}. Transferir de empresa desvincula a anterior.
-			</p>
+			{!preselected && (
+				<div className={s.formStack}>
+					<Input
+						label="Dispositivos"
+						placeholder="Buscar por nome ou serial"
+						value={query}
+						onChange={(e) => setQuery(e.target.value)}
+					/>
+					<div className={s.pickList}>
+						{candidates.length ? (
+							candidates.map((d) => (
+								<Checkbox
+									key={d.id}
+									label={d.name || d.serialDisplay || d.serialNumber || d.id}
+									description={d.companyId ? `Em ${nameOf(d.companyId)}` : 'Sem empresa'}
+									checked={picked.includes(d.id)}
+									onCheckedChange={(on) =>
+										setPicked((prev) => (on ? [...prev, d.id] : prev.filter((id) => id !== d.id)))
+									}
+								/>
+							))
+						) : (
+							<p className={s.muted}>Nenhum dispositivo encontrado.</p>
+						)}
+					</div>
+				</div>
+			)}
+			{blocked.length > 0 && (
+				<Alert
+					tone="warning"
+					title={
+						blocked.length === 1
+							? '1 dispositivo já pertence a outra empresa'
+							: `${blocked.length} dispositivos já pertencem a outra empresa`
+					}
+				>
+					<p>
+						Um dispositivo fica em uma empresa por vez. Para mover, abra o dispositivo, use
+						Desvincular da empresa e depois vincule aqui. Os demais seguem normalmente.
+					</p>
+					<ul className={s.blockedList}>
+						{blocked.map((d) => (
+							<li key={d.id}>
+								<span>
+									{d.name || d.serialDisplay || d.serialNumber}
+									<span className={s.cellSub}>em {nameOf(d.companyId)}</span>
+								</span>
+								<Link href={`/devices?detail=${d.id}`} className={s.link} onClick={done}>
+									Abrir dispositivo
+								</Link>
+							</li>
+						))}
+					</ul>
+				</Alert>
+			)}
 			<SafeAction
-				label="vincular dispositivos"
-				disabled={!company || !selected.length}
-				description={`${selected.length} dispositivo(s) selecionado(s) na tabela. O grupo escolhido é adicionado aos vínculos existentes.`}
+				label={
+					eligible.length === 1
+						? 'vincular 1 dispositivo'
+						: `vincular ${eligible.length} dispositivos`
+				}
+				disabled={!company || !eligible.length}
+				description={
+					company
+						? `Destino: ${companyName}${groupName ? `, grupo ${groupName}` : ''}. O grupo é somado aos vínculos que o dispositivo já tem.`
+						: 'Escolha a empresa de destino.'
+				}
 				icon={<Link2 strokeWidth={1.75} />}
 				onConfirm={assign}
 			/>
 			{error && <Alert tone="danger" title={error} />}
 		</div>
 	);
+}
+
+/** Portuguese reason for a failed claim (the API answers in English). */
+function assignError(err: unknown): string {
+	const message = err instanceof Error ? err.message : '';
+	if (/already claimed by another company/i.test(message))
+		return 'o dispositivo pertence a outra empresa. Desvincule-o da empresa atual antes de vincular.';
+	if (/already in this company/i.test(message)) return 'o dispositivo já está nesta empresa.';
+	if (/not found/i.test(message))
+		return 'dispositivo não encontrado. Atualize a lista e tente de novo.';
+	return message || 'Falha ao vincular dispositivos.';
 }
 
 // ── member / invite ────────────────────────────────────────────────────
@@ -571,11 +677,12 @@ export function ReleaseForm({ done }: { done: () => void }) {
 			/>
 			<p role="status" className={s.footnote}>
 				{file && !fileMatchesType
-					? `${file.name} não é aceito para este tipo — use ${accept}.`
+					? `${file.name} não é aceito para este tipo. Use ${accept}.`
 					: 'O upload acontece ao publicar a release. Remova a linha para trocar o arquivo.'}
 			</p>
 			<SafeAction
 				label="publicar release"
+				icon={<Upload strokeWidth={1.75} />}
 				disabled={!valid}
 				description="Publica no catálogo. A instalação é iniciada separadamente."
 				onConfirm={publish}
@@ -680,8 +787,9 @@ export function RolloutForm({
 			/>
 			<SafeAction
 				label="criar deploy"
+				icon={<Rocket strokeWidth={1.75} />}
 				disabled={!r || !company || !selected.length}
-				description={`${selected.length} dispositivo(s) receberão ${r?.name ?? 'a release selecionada'}.${r?.status === 'draft' ? ' PILOTO: rascunho — empresas não veem até publicar.' : ''} ${r?.artifactType === 'firmware-ninbus' ? 'Firmware Ninbus reinicia o equipamento. ' : ''}A atualização é criada no serviço de distribuição e entregue no próximo contato do dispositivo.`}
+				description={`${selected.length} dispositivo(s) receberão ${r?.name ?? 'a release selecionada'}.${r?.status === 'draft' ? ' Release em rascunho: as empresas só veem depois de publicada.' : ''} ${r?.artifactType === 'firmware-ninbus' ? 'Firmware Ninbus reinicia o equipamento. ' : ''}A atualização é criada no serviço de distribuição e entregue no próximo contato do dispositivo.`}
 				onConfirm={deploy}
 			/>
 			<Button variant="ghost" onClick={done}>

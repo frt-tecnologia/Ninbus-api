@@ -5,6 +5,8 @@
 import {
 	XCircle as CancelGlyph,
 	Trash2 as DeleteGlyph,
+	PauseCircle,
+	PlayCircle,
 	ShieldCheck as RoleGlyph,
 } from 'lucide-react';
 import * as React from 'react';
@@ -19,7 +21,6 @@ import {
 	RolloutForm,
 } from '@/components/arc-app/forms';
 import {
-	Alert,
 	Button,
 	Collection,
 	Panel,
@@ -499,6 +500,13 @@ function SettingsTab({ companyId }: { companyId: string }) {
 					<SafeAction
 						key={c?.status}
 						label={c?.status === 'active' ? 'suspender empresa' : 'reativar empresa'}
+						icon={
+							c?.status === 'active' ? (
+								<PauseCircle strokeWidth={1.75} />
+							) : (
+								<PlayCircle strokeWidth={1.75} />
+							)
+						}
 						danger={c?.status === 'active'}
 						description={
 							c?.status === 'active'
@@ -514,6 +522,7 @@ function SettingsTab({ companyId }: { companyId: string }) {
 					/>
 					<SafeAction
 						label="excluir empresa"
+						icon={<DeleteGlyph strokeWidth={1.75} />}
 						danger
 						description="Remove empresa, grupos, membros e convites. Dispositivos ficam sem empresa; o histórico de atualizações é preservado."
 						onConfirm={async () => {
@@ -523,10 +532,6 @@ function SettingsTab({ companyId }: { companyId: string }) {
 					/>
 				</div>
 			</Panel>
-			<Alert tone="info" title="Diretrizes operacionais">
-				Descrições e diretrizes por empresa ainda não são suportadas pelo backend — registradas como
-				lacuna.
-			</Alert>
 		</div>
 	);
 }
@@ -724,10 +729,7 @@ function ConnectivityTab({
 						emptyLabel="Sem eventos no período"
 					/>
 				) : (
-					<p className={s.muted}>
-						Sem eventos de conexão no período — a cobertura histórica começa com o primeiro evento
-						registrado.
-					</p>
+					<p className={s.muted}>Sem eventos de conexão no período.</p>
 				)}
 			</Panel>
 			<Panel

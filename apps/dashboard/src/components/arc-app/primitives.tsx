@@ -220,11 +220,18 @@ export function RefreshButton({
 }
 
 /** Description + hold-to-confirm gated on REAL server confirmation. */
+/**
+ * Confirmed action. Destructive actions (`danger`) ask the person to hold the
+ * button (Arc hold-to-confirm); reversible ones are a plain button that
+ * confirms in place. Always pass an `icon` that names the action: there is no
+ * generic default (the trash can is for deleting only).
+ */
 export function SafeAction({
 	label,
 	description,
 	onConfirm,
 	danger = false,
+	hold = danger,
 	disabled = false,
 	icon,
 }: {
@@ -232,8 +239,10 @@ export function SafeAction({
 	description: string;
 	onConfirm: () => Promise<unknown>;
 	danger?: boolean;
+	/** Require press-and-hold. Defaults to `danger`. */
+	hold?: boolean;
 	disabled?: boolean;
-	icon?: ReactNode;
+	icon: ReactNode;
 }) {
 	const [state, setState] = useState('idle');
 	const [error, setError] = useState('');
@@ -248,22 +257,34 @@ export function SafeAction({
 			setState('idle');
 		}
 	}
+	const title = label.charAt(0).toLocaleUpperCase('pt-BR') + label.slice(1);
 	return (
 		<div className={s.safeAction}>
 			{description && <p>{description}</p>}
-			<HoldToConfirm
-				label={state === 'saving' ? 'Salvando...' : `Segure para ${label}`}
-				confirmedLabel="Concluído"
-				confirmed={state === 'done'}
-				disabled={disabled || state === 'saving' || state === 'done'}
-				tone={danger ? 'danger' : 'accent'}
-				icon={icon}
-				onConfirm={() => {
-					void run();
-				}}
-			/>
-			<span role="status" className={s.muted}>
-				{state === 'saving' ? 'Salvando…' : state === 'done' ? 'Concluído' : ''}
+			{hold ? (
+				<HoldToConfirm
+					label={state === 'saving' ? 'Salvando…' : `Segure para ${label}`}
+					confirmedLabel="Concluído"
+					confirmed={state === 'done'}
+					disabled={disabled || state === 'saving' || state === 'done'}
+					tone={danger ? 'danger' : 'accent'}
+					icon={icon}
+					onConfirm={() => {
+						void run();
+					}}
+				/>
+			) : (
+				<Button
+					variant="secondary"
+					disabled={disabled || state === 'saving' || state === 'done'}
+					onClick={() => void run()}
+				>
+					{state === 'done' ? <Check size={16} aria-hidden /> : icon}
+					{state === 'saving' ? 'Salvando…' : state === 'done' ? 'Concluído' : title}
+				</Button>
+			)}
+			<span role="status" className={s.srOnly}>
+				{state === 'saving' ? 'Salvando' : state === 'done' ? 'Concluído' : ''}
 			</span>
 			{error && <Alert tone="danger" title={error} />}
 		</div>
@@ -355,4 +376,4 @@ export const kindLabel = (v: string) => kindOptions.find((o) => o.value === v)?.
 // ── Collection (v2 — see collection.tsx) ───────────────────────────────
 
 export type { CollectionProps, ListSource, PagedResult, PageQuery } from './collection';
-export { Collection } from './collection';
+export { Collection, filterRows } from './collection';

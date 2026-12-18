@@ -157,3 +157,27 @@ export function findOrphanChanges(
 	}
 	return changes;
 }
+
+/**
+ * OTA-hold candidates: rows still connected locally whose hawkBit target is now
+ * overdue while it has an open action (updateStatus "pending") and no active
+ * hold. Only these about-to-flip rows pay for an in-flight lookup — a parked,
+ * powered-off device with a pending deployment is already disconnected locally
+ * and never re-checked.
+ */
+export function otaHoldCandidates(
+	rows: FleetRow[],
+	targetMap: Map<string, any>,
+	isHeld: (targetId: string) => boolean,
+): string[] {
+	const ids: string[] = [];
+	for (const row of rows) {
+		if (!row.hawkbitTargetId || !isOnlineStatus(row.connectionStatus)) continue;
+		const target = targetMap.get(row.hawkbitTargetId);
+		if (!target?.pollStatus?.overdue) continue;
+		if (String(target.updateStatus ?? '').toLowerCase() !== 'pending') continue;
+		if (isHeld(row.hawkbitTargetId)) continue;
+		ids.push(row.hawkbitTargetId);
+	}
+	return ids;
+}

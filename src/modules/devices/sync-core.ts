@@ -54,6 +54,45 @@ export function getProtectedStatus(targetId: string): HawkbitUpdateStatus | null
 	return entry.status;
 }
 
+// ---------------------------------------------------------------------------
+// Offline hold (device executing an OTA)
+// ---------------------------------------------------------------------------
+
+/**
+ * Only the DDI POLL refreshes hawkBit's lastRequestAt — deploymentBase GETs
+ * and feedback POSTs do NOT (measured on hawkBit 1.0.3). The firmware does not
+ * poll while it downloads/applies an update (CAN apply takes minutes), so a
+ * device mid-OTA would read "overdue" after polling + grace. While its action
+ * shows server-side activity it is held connected; the hold expires at
+ * lastActivity + in-flight stale window and is re-evaluated then.
+ *
+ * Key: hawkbitTargetId (controllerId) → hold-until (ms epoch). Same in-memory
+ * TTL pattern as statusProtection; a restart loses it, and the next pass/sweep
+ * tick re-derives it (the row is still connected locally).
+ */
+const offlineHolds = new Map<string, number>();
+
+/** Hold a target connected until `until` (ms epoch) despite hawkBit overdue. */
+export function holdOffline(targetId: string, until: number): void {
+	if (until > (offlineHolds.get(targetId) ?? 0)) offlineHolds.set(targetId, until);
+}
+
+/** True while an OTA hold is active for the target. */
+export function isOfflineHeld(targetId: string, now = Date.now()): boolean {
+	const until = offlineHolds.get(targetId);
+	if (until === undefined) return false;
+	if (now >= until) {
+		offlineHolds.delete(targetId);
+		return false;
+	}
+	return true;
+}
+
+/** Test helper: drop every hold. */
+export function __clearOfflineHolds(): void {
+	offlineHolds.clear();
+}
+
 /**
  * Serialize connection-fact writers (Connection Pass × enrichment sync). Both
  * paths read the row, diff, write and record the transition — running them
@@ -104,6 +143,7 @@ export function mapUpdateStatus(status: string | undefined): HawkbitUpdateStatus
 }
 
 export function extractTargetData(target: {
+	controllerId?: string;
 	pollStatus?: { overdue?: boolean; lastRequestAt?: number; nextExpectedRequestAt?: number } | null;
 	updateStatus?: string;
 	ipAddress?: string | null;
@@ -117,7 +157,10 @@ export function extractTargetData(target: {
 } {
 	// A never-polled target (no lastRequestAt) is NOT connected — otherwise a
 	// fresh provision reads "connected" until its first missed deadline.
-	const isConnected = !!target.pollStatus?.lastRequestAt && !target.pollStatus.overdue;
+	// An OTA hold keeps an overdue target connected (see offlineHolds).
+	const isConnected =
+		!!target.pollStatus?.lastRequestAt &&
+		(!target.pollStatus.overdue || (!!target.controllerId && isOfflineHeld(target.controllerId)));
 	return {
 		connectionStatus: isConnected ? 'connected' : 'disconnected',
 		hawkbitUpdateStatus: mapUpdateStatus(target.updateStatus),
@@ -180,9 +223,8 @@ export async function syncSingleDeviceSwr(
 
 	try {
 		const target = await hawkbitTargets.get(targetId);
-		const isConnected = target.pollStatus ? !target.pollStatus.overdue : false;
-
 		const targetData = extractTargetData(target);
+		const isConnected = targetData.connectionStatus === 'connected';
 		const protectedStatus = getProtectedStatus(targetId);
 		if (protectedStatus) {
 			targetData.hawkbitUpdateStatus = protectedStatus;

@@ -20,7 +20,7 @@
  *
  * Best-effort + retried: hawkBit takes up to 180s to boot, so this retries
  * until the PUT succeeds. Non-fatal — if it never succeeds, hawkBit keeps its
- * DB-persisted value (or the built-in default 00:05:00).
+ * DB-persisted value (or hawkBit's built-in default 00:05:00).
  */
 import { hawkbitConfig } from '@common/config/hawkbit';
 import { db } from '@common/db';
@@ -187,6 +187,30 @@ export async function applyPollingTimeConfig(pollingTimeToApply?: string): Promi
 		headers: { 'Content-Type': 'application/json' },
 	});
 	appLogger.info('[HAWKBIT-CONFIG] Set pollingTime=%s in hawkBit', pollingTime);
+
+	// Overdue grace (offline verdict) rides along: same runtime-config endpoint
+	// family, same retry wrapper, idempotent on every restart.
+	const overdue = hawkbitConfig.pollingOverdueTime;
+	if (!DURATION_PATTERN.test(overdue)) {
+		appLogger.error(
+			'[HAWKBIT-CONFIG] Invalid HAWKBIT_POLLING_OVERDUE_TIME="%s" (expected HH:MM:SS)',
+			overdue,
+		);
+		return;
+	}
+	await hawkbitRequest<void>({
+		method: 'PUT',
+		path: '/rest/v1/system/configs/pollingOverdueTime',
+		body: { value: overdue },
+		headers: { 'Content-Type': 'application/json' },
+	});
+	appLogger.info('[HAWKBIT-CONFIG] Set pollingOverdueTime=%s in hawkBit', overdue);
+}
+
+/** Overdue grace in seconds (the .env value pushed to hawkBit at startup). */
+export function getOverdueGraceSec(): number {
+	const value = hawkbitConfig.pollingOverdueTime;
+	return DURATION_PATTERN.test(value) ? pollingTimeToSeconds(value) : 60;
 }
 
 const MAX_ATTEMPTS = 20;

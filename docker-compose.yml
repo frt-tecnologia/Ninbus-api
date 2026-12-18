@@ -128,7 +128,11 @@ services:
       HAWKBIT_SYNC_ACTIVE_WINDOW_SEC: ${HAWKBIT_SYNC_ACTIVE_WINDOW_SEC:-300}
       # Device polling interval (HH:MM:SS) pushed to hawkBit at startup (Management API).
       # The floor is HAWKBIT_CONTROLLER_MIN_POLLING_TIME on the hawkBit service below.
-      HAWKBIT_POLLING_TIME: ${HAWKBIT_POLLING_TIME:-00:05:00}
+      HAWKBIT_POLLING_TIME: ${HAWKBIT_POLLING_TIME:-00:01:00}
+      # Grace after a missed poll before a device counts as offline (pushed to hawkBit).
+      HAWKBIT_POLLING_OVERDUE_TIME: ${HAWKBIT_POLLING_OVERDUE_TIME:-00:01:00}
+      # Offline deadline sweep interval in seconds (0 disables).
+      HAWKBIT_OFFLINE_SWEEP_SEC: ${HAWKBIT_OFFLINE_SWEEP_SEC:-10}
       HAWKBIT_AUTOPROVISIONING: ${HAWKBIT_AUTOPROVISIONING:-false}
 
       # SSE (Server-Sent Events)

@@ -20,6 +20,7 @@ import { devices } from '@common/db/schema';
 import { hawkbitTargets } from '@common/hawkbit/client';
 import { getEffectivePollingSec } from '@common/hawkbit/system-config';
 import { appLogger } from '@common/logger';
+import { findInFlightActions, inFlightStaleMs } from '@modules/deployments/in-flight';
 import { recordConnectionTransition } from '@modules/observability/connections-service';
 import { and, eq, inArray, isNotNull } from 'drizzle-orm';
 import {
@@ -28,10 +29,11 @@ import {
 	type FleetRow,
 	findOrphanChanges,
 	ID_CHUNK,
+	otaHoldCandidates,
 	PAGE_SIZE,
 	rotationBudget,
 } from './connection-pass-core';
-import { withConnectionWriteLock } from './sync-core';
+import { holdOffline, isOfflineHeld, withConnectionWriteLock } from './sync-core';
 
 export {
 	type ConnectionChange,
@@ -48,7 +50,7 @@ export {
 // ---------------------------------------------------------------------------
 
 /** Write patches + funnel transitions through the telemetry chokepoint. */
-async function applyConnectionChanges(changes: ConnectionChange[]): Promise<number> {
+export async function applyConnectionChanges(changes: ConnectionChange[]): Promise<number> {
 	const now = new Date();
 	let transitions = 0;
 	for (const change of changes) {
@@ -77,6 +79,37 @@ async function applyConnectionChanges(changes: ConnectionChange[]): Promise<numb
 	return transitions;
 }
 
+/**
+ * Hold connected the about-to-flip rows whose device is executing an OTA
+ * (picked-up action with recent server-side activity — the same rule the
+ * deploy guard uses). Hold lasts until lastActivity + in-flight stale window,
+ * then the next tick re-evaluates. Runs only for candidates (rare), inside the
+ * caller's write lock so the hold lands before the diff.
+ */
+export async function refreshOtaHolds(
+	rows: FleetRow[],
+	targetMap: Map<string, any>,
+): Promise<number> {
+	const candidates = otaHoldCandidates(rows, targetMap, (id) => isOfflineHeld(id));
+	if (candidates.length === 0) return 0;
+	const staleMs = inFlightStaleMs();
+	const inFlight = await findInFlightActions(candidates, { staleMs });
+	let held = 0;
+	for (const action of inFlight) {
+		if (action.lastActivityAt == null) continue;
+		holdOffline(action.targetId, action.lastActivityAt + staleMs);
+		held++;
+		appLogger.info(
+			'[CONN-PASS] OTA hold: %s action #%d (%s) — kept online until %s',
+			action.targetId,
+			action.actionId,
+			action.status,
+			new Date(action.lastActivityAt + staleMs).toISOString(),
+		);
+	}
+	return held;
+}
+
 const FLEET_FIELDS = {
 	id: devices.id,
 	companyId: devices.companyId,
@@ -90,7 +123,7 @@ const FLEET_FIELDS = {
 };
 
 /** Select fleet rows whose target is in the current slice (chunked IN, indexed). */
-async function selectRowsByTargetIds(ids: string[]): Promise<FleetRow[]> {
+export async function selectRowsByTargetIds(ids: string[]): Promise<FleetRow[]> {
 	const rows: FleetRow[] = [];
 	for (let i = 0; i < ids.length; i += ID_CHUNK) {
 		const chunk = ids.slice(i, i + ID_CHUNK);
@@ -183,6 +216,7 @@ export async function runConnectionPassTick(): Promise<void> {
 			// recorded by the other writer becomes a no-op here (no duplicates).
 			transitions = await withConnectionWriteLock(async () => {
 				const rows = await selectRowsByTargetIds([...targetMap.keys()]);
+				await refreshOtaHolds(rows, targetMap);
 				const changes = computeConnectionChanges(rows, targetMap);
 				updates = changes.length;
 				return applyConnectionChanges(changes);

@@ -4,6 +4,17 @@
  * Every write is a SafeAction (hold-to-confirm gated on server response) or
  * an InlineEdit whose onSave returns the real promise.
  */
+import {
+	Ban,
+	EyeOff,
+	MailX,
+	PlugZap,
+	Send,
+	ShieldCheck,
+	Trash2,
+	Unlink,
+	UserMinus,
+} from 'lucide-react';
 import * as React from 'react';
 import { CopyButton } from '@/components/arc/copy-button/copy-button';
 import { InlineEdit } from '@/components/arc/inline-edit/inline-edit';
@@ -104,6 +115,7 @@ export function MemberRole({
 			<SafeAction
 				key={role}
 				label="alterar papel"
+				icon={<ShieldCheck strokeWidth={1.75} />}
 				disabled={role === membership.role}
 				description={`Papel atual: ${roleLabel(membership.role)}. A alteração vale para a empresa inteira, inclusive os grupos.`}
 				onConfirm={async () => {
@@ -113,6 +125,7 @@ export function MemberRole({
 			/>
 			<SafeAction
 				label="remover membro"
+				icon={<UserMinus strokeWidth={1.75} />}
 				danger
 				description="Remove o acesso à empresa. A conta é mantida."
 				onConfirm={async () => {
@@ -210,6 +223,7 @@ export function DeviceDetails({
 							/>
 							<SafeAction
 								label="vincular ao serviço de atualizações"
+								icon={<PlugZap strokeWidth={1.75} />}
 								disabled={deviceKey.trim().length < 4}
 								description="Ativa as atualizações com a chave de fábrica."
 								onConfirm={async () => {
@@ -248,6 +262,7 @@ export function DeviceDetails({
 			{device.companyId && (
 				<SafeAction
 					label="desvincular da empresa"
+					icon={<Unlink strokeWidth={1.75} />}
 					danger
 					description="Remove os vínculos com a empresa e os grupos. Mantém o histórico."
 					onConfirm={async () => {
@@ -260,6 +275,7 @@ export function DeviceDetails({
 			{device.serialNumber && (
 				<SafeAction
 					label="remover dispositivo"
+					icon={<Trash2 strokeWidth={1.75} />}
 					danger
 					description="Exclui o registro e desativa as atualizações deste dispositivo."
 					onConfirm={async () => {
@@ -338,6 +354,7 @@ export function GroupDetails({
 			</Panel>
 			<SafeAction
 				label="excluir grupo"
+				icon={<Trash2 strokeWidth={1.75} />}
 				danger
 				description="Remove o grupo e seus vínculos. Os dispositivos continuam na empresa."
 				onConfirm={async () => {
@@ -436,6 +453,7 @@ export function InviteDetails({
 			{!invite.claimedAt && (
 				<SafeAction
 					label="cancelar convite"
+					icon={<MailX strokeWidth={1.75} />}
 					danger
 					description="Cancela este convite. Acessos existentes são mantidos."
 					onConfirm={async () => {
@@ -489,6 +507,7 @@ export function ReleaseDetails({
 			{release.status === 'draft' && (
 				<SafeAction
 					label="publicar release"
+					icon={<Send strokeWidth={1.75} />}
 					description="Disponibiliza esta versão para as empresas."
 					onConfirm={async () => {
 						await firmwareService.publish(release.id);
@@ -499,6 +518,7 @@ export function ReleaseDetails({
 			{release.status === 'published' && (
 				<SafeAction
 					label="despublicar release"
+					icon={<EyeOff strokeWidth={1.75} />}
 					description="Retira esta versão de novas atualizações."
 					onConfirm={async () => {
 						await firmwareService.unpublish(release.id);
@@ -508,6 +528,7 @@ export function ReleaseDetails({
 			)}
 			<SafeAction
 				label="excluir do catálogo"
+				icon={<Trash2 strokeWidth={1.75} />}
 				danger
 				description="Remove do catálogo e mantém o arquivo no histórico."
 				onConfirm={async () => {
@@ -641,10 +662,23 @@ export function RolloutDetails({
 							{ key: 'message', label: 'Última mensagem' },
 						]}
 					/>
+					{['pending', 'in_progress'].includes(String(deployment.status)) && (
+						<SafeAction
+							label="cancelar atualização"
+							icon={<Ban strokeWidth={1.75} />}
+							danger
+							description="Os dispositivos que ainda não receberam deixam de recebê-la. A atualização continua na lista como cancelada. Um dispositivo que já está instalando pode concluir."
+							onConfirm={async () => {
+								await deploymentService.cancel(companyId, String(deployment.id));
+								emitDataChanged();
+							}}
+						/>
+					)}
 					<SafeAction
-						label="excluir atualização"
+						label="excluir do histórico"
+						icon={<Trash2 strokeWidth={1.75} />}
 						danger
-						description="Exclui a atualização. Mantém o histórico dos dispositivos."
+						description="Remove a atualização e o resultado por dispositivo de forma definitiva."
 						onConfirm={async () => {
 							await deploymentService.remove(companyId, String(deployment.id));
 							emitDataChanged();

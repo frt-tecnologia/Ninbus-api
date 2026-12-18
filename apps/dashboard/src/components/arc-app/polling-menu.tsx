@@ -57,7 +57,7 @@ export function PollingMenu() {
 						onChange={(e) => polling.setDraft(e.target.value)}
 					/>
 					<p className={s.footnote}>
-						O valor deve corresponder ao ritmo real de poll do firmware — menor que o ritmo real
+						O valor deve corresponder ao ritmo real de poll do firmware. Menor que o ritmo real
 						marca dispositivos como inativos entre consultas.
 					</p>
 					{polling.draftError && polling.draft !== '' && (

@@ -26,11 +26,16 @@ export interface PageQuery {
 	limit: number;
 	search?: string;
 	sort?: { key: string; direction: 'asc' | 'desc' };
+	/** Active filter chips and period, for sources that filter server-side. */
+	filters?: FilterChip[];
+	period?: Period | null;
 }
 
 export interface PagedResult<Row> {
 	data: Row[];
 	total: number;
+	/** Cursor-paginated sources: more rows exist past this page (total unknown). */
+	hasMore?: boolean;
 }
 
 export interface ListSource<Row> {
@@ -62,11 +67,44 @@ export interface CollectionProps<Row extends AnyRow> {
 	onSelectionChange?: (keys: string[]) => void;
 	extra?: React.ReactNode;
 	initialFilters?: FilterChip[];
+	/** Filtros controlados: quando fornecidos, o pai compartilha os mesmos
+	 *  filtros com outras regiões (ex.: gráficos) via `filterRows`. */
+	filters?: FilterChip[];
+	onFiltersChange?: (filters: FilterChip[]) => void;
 	onOpenRow?: (row: Row) => void;
 	initialPageSize?: number;
 }
 
 type SortState = { key: string; direction: 'asc' | 'desc' };
+
+/**
+ * The Collection's client-side filter (search + filter chips + period), pure
+ * and exported so sibling regions (charts, KPIs) can show EXACTLY the rows the
+ * table shows when the parent controls `filters` and `period`.
+ */
+export function filterRows<Row extends AnyRow>(
+	rows: Row[],
+	opts: { query?: string; filters?: FilterChip[]; dateKey?: string; period?: Period | null },
+): Row[] {
+	const { query = '', filters = [], dateKey, period = null } = opts;
+	return rows.filter(
+		(r) =>
+			matches(
+				query,
+				...Object.values(r).flatMap((v) =>
+					Array.isArray(v) ? v : typeof v === 'object' ? [] : [v],
+				),
+			) &&
+			filters.every((f) =>
+				Array.isArray(r[f.id])
+					? (r[f.id] as unknown[]).includes(f.value)
+					: f.id === 'companyCount' && f.value === '3+'
+						? Number(r[f.id]) >= 3
+						: String(r[f.id] ?? '') === f.value,
+			) &&
+			(!dateKey || inPeriod(r[dateKey], period)),
+	);
+}
 
 export function Collection<Row extends AnyRow>({
 	rows,
@@ -84,6 +122,8 @@ export function Collection<Row extends AnyRow>({
 	onSelectionChange,
 	extra,
 	initialFilters = [],
+	filters: controlledFilters,
+	onFiltersChange,
 	onOpenRow,
 	initialPageSize = 10,
 	defaultSortKey,
@@ -99,7 +139,15 @@ export function Collection<Row extends AnyRow>({
 	const allRows = rows ?? cached.data ?? [];
 
 	const [q, setQ] = React.useState('');
-	const [filters, setFilters] = React.useState<FilterChip[]>(initialFilters);
+	const [filtersLocal, setFiltersLocal] = React.useState<FilterChip[]>(initialFilters);
+	const filters = controlledFilters ?? filtersLocal;
+	const setFilters = React.useCallback(
+		(next: FilterChip[]) => {
+			if (!controlledFilters) setFiltersLocal(next);
+			onFiltersChange?.(next);
+		},
+		[controlledFilters, onFiltersChange],
+	);
 	const [page, setPage] = React.useState(1);
 	// Sorting may be cleared (null) by clicking a clearable column's active
 	// desc sort — rows then keep the source order.
@@ -134,65 +182,65 @@ export function Collection<Row extends AnyRow>({
 			.loadPaged({
 				page,
 				limit: source.pageSize ?? initialPageSize,
-				search: q || undefined,
 				sort: sort ?? undefined,
+				filters,
+				period,
 			})
-			.then((result) => active && setPaged(result));
+			.then((result) => active && setPaged(result))
+			.catch(() => active && setPaged({ data: [], total: 0, hasMore: false }));
 		return () => {
 			active = false;
 		};
-	}, [serverMode, source, page, q, sort, initialPageSize]);
+	}, [serverMode, source, page, sort, initialPageSize, filters, period]);
 
 	const filtered = serverMode
-		? (paged?.data ?? [])
-		: allRows
-				.filter(
-					(r) =>
-						matches(
-							q,
-							...Object.values(r).flatMap((v) =>
-								Array.isArray(v) ? v : typeof v === 'object' ? [] : [v],
-							),
-						) &&
-						filters.every((f) =>
-							Array.isArray(r[f.id])
-								? (r[f.id] as unknown[]).includes(f.value)
-								: f.id === 'companyCount' && f.value === '3+'
-									? Number(r[f.id]) >= 3
-									: String(r[f.id] ?? '') === f.value,
-						) &&
-						(!dateKey || inPeriod(r[dateKey], period)),
-				)
-				.sort((a, b) => {
-					if (!sort) return 0; // cleared: keep the source order (stable sort)
-					const dir = sort.direction === 'asc' ? 1 : -1;
-					const av = a[sort.key];
-					const bv = b[sort.key];
-					if (typeof av === 'number' || typeof bv === 'number') {
-						const an = typeof av === 'number' ? av : Number.POSITIVE_INFINITY * dir;
-						const bn = typeof bv === 'number' ? bv : Number.POSITIVE_INFINITY * dir;
-						if (an !== bn) return (an - bn) * dir;
+		? // Search refines the loaded page (cursor sources have no text search).
+			(paged?.data ?? []).filter((r) =>
+				matches(
+					q,
+					...Object.values(r).flatMap((v) =>
+						Array.isArray(v) ? v : typeof v === 'object' ? [] : [v],
+					),
+				),
+			)
+		: filterRows(allRows, { query: q, filters, dateKey, period }).sort((a, b) => {
+				if (!sort) return 0; // cleared: keep the source order (stable sort)
+				const dir = sort.direction === 'asc' ? 1 : -1;
+				const av = a[sort.key];
+				const bv = b[sort.key];
+				if (typeof av === 'number' || typeof bv === 'number') {
+					const an = typeof av === 'number' ? av : Number.POSITIVE_INFINITY * dir;
+					const bn = typeof bv === 'number' ? bv : Number.POSITIVE_INFINITY * dir;
+					if (an !== bn) return (an - bn) * dir;
+				} else {
+					const as = String(av ?? '');
+					const bs = String(bv ?? '');
+					const at = as && !Number.isNaN(Date.parse(as)) ? Date.parse(as) : null;
+					const bt = bs && !Number.isNaN(Date.parse(bs)) ? Date.parse(bs) : null;
+					if (at !== null || bt !== null) {
+						if (at === null) return 1;
+						if (bt === null) return -1;
+						if (at !== bt) return (at - bt) * dir;
 					} else {
-						const as = String(av ?? '');
-						const bs = String(bv ?? '');
-						const at = as && !Number.isNaN(Date.parse(as)) ? Date.parse(as) : null;
-						const bt = bs && !Number.isNaN(Date.parse(bs)) ? Date.parse(bs) : null;
-						if (at !== null || bt !== null) {
-							if (at === null) return 1;
-							if (bt === null) return -1;
-							if (at !== bt) return (at - bt) * dir;
-						} else {
-							const cmp = as.localeCompare(bs, 'pt-BR', { numeric: true });
-							if (cmp) return cmp * dir;
-						}
+						const cmp = as.localeCompare(bs, 'pt-BR', { numeric: true });
+						if (cmp) return cmp * dir;
 					}
-					return String(a.id).localeCompare(String(b.id), 'pt-BR', { numeric: true }) * dir;
-				});
+				}
+				return String(a.id).localeCompare(String(b.id), 'pt-BR', { numeric: true }) * dir;
+			});
 
-	const total = serverMode ? (paged?.total ?? 0) : filtered.length;
+	const total = serverMode
+		? paged?.hasMore !== undefined
+			? filtered.length
+			: (paged?.total ?? 0)
+		: filtered.length;
 	const pageSize = source?.pageSize ?? initialPageSize;
-	const pages = Math.max(1, Math.ceil(total / pageSize));
+	const cursorPaged = serverMode && paged?.hasMore !== undefined;
+	const pages = cursorPaged
+		? page + (paged?.hasMore ? 1 : 0)
+		: Math.max(1, Math.ceil(total / pageSize));
 	const current = Math.min(page, pages);
+	const rangeFrom = total ? (current - 1) * pageSize + 1 : 0;
 	const pageRows = serverMode
 		? filtered
 		: filtered.slice((current - 1) * pageSize, current * pageSize);
@@ -216,7 +264,7 @@ export function Collection<Row extends AnyRow>({
 		if (row) onOpenRow(row);
 	};
 
-	if (source && cached.loading && !allRows.length) {
+	if ((source && cached.loading && !allRows.length) || (serverMode && paged === null)) {
 		return (
 			<div className={s.collection} aria-busy="true">
 				<div className={s.collectionTools} />
@@ -247,7 +295,7 @@ export function Collection<Row extends AnyRow>({
 			/>
 			{dateKey && period && (
 				<p className={s.footnote}>
-					{dateMeaning ? `${dateMeaning} — ` : ''}
+					{dateMeaning ? `${dateMeaning}: ` : ''}
 					{(() => {
 						const { from, to } = resolvePeriod(period);
 						const fmt = (d: Date) =>
@@ -303,9 +351,11 @@ export function Collection<Row extends AnyRow>({
 						/>
 					</div>
 					<div className={s.pagination}>
-						<span>
-							{total}
-							{!serverMode ? ` de ${allRows.length}` : ''} registros
+						<span className={s.tabular}>
+							{cursorPaged
+								? `${(current - 1) * pageSize + 1}–${(current - 1) * pageSize + (paged?.data.length ?? 0)}${paged?.hasMore ? '' : ` de ${(current - 1) * pageSize + (paged?.data.length ?? 0)}`}`
+								: `${rangeFrom}–${Math.min(rangeFrom + pageSize - 1, total)} de ${total}`}
+							{!serverMode && total !== allRows.length ? ` (${allRows.length} no total)` : ''}
 							{selected?.length ? ` · ${selected.length} selecionados` : ''}
 							{cached.refreshing ? ' · atualizando…' : ''}
 						</span>

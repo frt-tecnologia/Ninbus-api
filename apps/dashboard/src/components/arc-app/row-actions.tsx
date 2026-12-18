@@ -118,6 +118,7 @@ function RowConfirmation<Row>({ action, row }: { action: RowAction<Row>; row: Ro
 					label={action.label.toLocaleLowerCase('pt-BR')}
 					description=""
 					danger
+					icon={<Icon strokeWidth={1.75} />}
 					onConfirm={async () => {
 						await action.onAction(row);
 						setOpen(false);

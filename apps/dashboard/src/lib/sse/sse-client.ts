@@ -30,7 +30,7 @@ const EVENT_INVALIDATION: Record<string, readonly string[]> = {
 	'device.action.status': ['devices', 'deployments'],
 	'deployment.created': ['deployments', 'activity'],
 	'deployment.deleted': ['deployments', 'devices', 'activity'],
-	'deployment.stats': ['deployments'],
+	'deployment.stats': ['deployments', 'devices'],
 };
 
 interface Connection {

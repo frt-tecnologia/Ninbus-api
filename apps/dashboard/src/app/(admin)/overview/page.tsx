@@ -342,9 +342,7 @@ export default function OverviewPage() {
 							)}
 						</>
 					) : (
-						<p className={s.footnote}>
-							Sem eventos registrados ainda — a cobertura começa com o primeiro evento.
-						</p>
+						<p className={s.footnote}>Sem eventos registrados ainda.</p>
 					)}
 				</Panel>
 			</div>

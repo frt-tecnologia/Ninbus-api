@@ -12,7 +12,7 @@ import {
 	summarizeStatistics,
 } from './enrichment';
 
-export { deleteDeployment, requireDeploymentOwnership } from './delete';
+export { cancelDeployment, deleteDeployment, requireDeploymentOwnership } from './delete';
 
 import { requireDeploymentOwnership } from './delete';
 
@@ -100,13 +100,16 @@ export async function getDeployment(companyId: string, dsId: number) {
 }
 
 export async function getDeploymentStatistics(dsId: number) {
-	const raw = await hawkbitDistributionSets.getStatistics(dsId);
+	const [raw, local] = await Promise.all([
+		hawkbitDistributionSets.getStatistics(dsId),
+		getLocalDeployment(dsId),
+	]);
 	const statsMap = raw.actions || {};
 	const total = raw.actions?.['total'] || 0;
 	return {
 		raw,
 		summary: summarizeStatistics(statsMap),
-		status: computeDeploymentStatus(statsMap, total, { dsId }),
+		status: computeDeploymentStatus(statsMap, total, { dsId, canceled: !!local?.canceledAt }),
 	};
 }
 
@@ -134,6 +137,7 @@ export async function listDeployments(
 				targetIds: deployments.targetIds,
 				createdBy: deployments.createdBy,
 				creatorEmail: user.email,
+				canceledAt: deployments.canceledAt,
 				createdAt: deployments.createdAt,
 				updatedAt: deployments.updatedAt,
 			})

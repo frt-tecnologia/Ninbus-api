@@ -306,7 +306,7 @@ export function ArcShell({
 					type="button"
 					className={s.brandButton}
 					onClick={() => go('/overview')}
-					aria-label="Ninbus — visão geral"
+					aria-label="Ninbus, visão geral"
 				>
 					{brandSignature}
 				</button>

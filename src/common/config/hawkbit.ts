@@ -65,6 +65,15 @@ export const hawkbitConfig = {
 	/** Device polling interval (HH:MM:SS) pushed to hawkBit at startup.
 	 *  hawkBit runtime system config (not a Spring property). */
 	get pollingTime(): string {
-		return env.HAWKBIT_POLLING_TIME ?? '00:05:00';
+		return env.HAWKBIT_POLLING_TIME ?? '00:01:00';
+	},
+	/** Grace after a missed poll deadline before a target is overdue (offline).
+	 *  hawkBit runtime system config pollingOverdueTime, pushed at startup. */
+	get pollingOverdueTime(): string {
+		return env.HAWKBIT_POLLING_OVERDUE_TIME ?? '00:01:00';
+	},
+	/** Offline deadline sweep interval in seconds (0 = disabled). */
+	get offlineSweepSec(): number {
+		return env.HAWKBIT_OFFLINE_SWEEP_SEC ?? 10;
 	},
 };

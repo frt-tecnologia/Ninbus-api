@@ -19,6 +19,7 @@ import { sseEmitter } from '@common/sse';
 import { eq } from 'drizzle-orm';
 import { runConnectionPassTick } from './connection-pass';
 import { syncFirmwareVersions } from './firmware-sync';
+import { runOfflineSweepTick } from './offline-sweep';
 import { fetchAllHawkBitTargets } from './sync-fetch';
 import {
 	type SyncState,
@@ -45,6 +46,7 @@ const state: SyncState = {
 let syncTimer: ReturnType<typeof setInterval> | null = null;
 let fastSyncTimer: ReturnType<typeof setInterval> | null = null;
 let connectionPassTimer: ReturnType<typeof setInterval> | null = null;
+let offlineSweepTimer: ReturnType<typeof setInterval> | null = null;
 let hasPendingDeployments = false;
 
 /** Fast sync interval when deployments are active (seconds). */
@@ -112,6 +114,17 @@ export const DeviceSyncEngine = {
 			intervalSec,
 		);
 
+		// Offline Deadline Sweep — fast path for offline: one FIQL query per tick
+		// for targets whose last poll just crossed polling + grace (independent of
+		// fleet size). The pass above remains the safety net.
+		const sweepSec = hawkbitConfig.offlineSweepSec;
+		if (sweepSec > 0) {
+			offlineSweepTimer = setInterval(() => {
+				void runOfflineSweepTick();
+			}, sweepSec * 1000);
+			appLogger.info('[OFFLINE-SWEEP] Offline deadline sweep started (interval: %ds)', sweepSec);
+		}
+
 		if (mode === 'on_demand' || intervalSec <= 0) return;
 
 		setTimeout(() => this.runSyncCycle(), 5000);
@@ -135,6 +148,10 @@ export const DeviceSyncEngine = {
 		if (connectionPassTimer) {
 			clearInterval(connectionPassTimer);
 			connectionPassTimer = null;
+		}
+		if (offlineSweepTimer) {
+			clearInterval(offlineSweepTimer);
+			offlineSweepTimer = null;
 		}
 		hasPendingDeployments = false;
 		appLogger.info('[SYNC] Background sync stopped');

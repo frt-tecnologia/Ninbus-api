@@ -211,6 +211,13 @@
       "when": 1797002979267,
       "tag": "0029_device_connections_partitioning",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1797569023342,
+      "tag": "0030_deployment_soft_cancel",
+      "breakpoints": true
     }
   ]
 }

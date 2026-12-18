@@ -12,11 +12,14 @@
 # ── Stage 1: deps ───────────────────────────────────────────────────
 FROM node:22.23.4-alpine3.24 AS deps
 WORKDIR /app
-COPY package.json package-lock.json* ./
-# --legacy-peer-deps: better-auth@1.6.22 declares peerOptional svelte but
-# the dashboard has no svelte. npm v7+ still throws ERESOLVE on absent
-# peerOptional deps — legacy mode skips peer resolution entirely.
-RUN npm install --legacy-peer-deps
+COPY package.json package-lock.json ./
+# npm ci installs exactly the versioned lock (reproducible, already audited).
+# --legacy-peer-deps: better-auth declares peerOptional svelte but the
+# dashboard has no svelte; npm still throws ERESOLVE on absent peerOptional
+# deps, legacy mode skips peer resolution entirely.
+# --no-audit/--no-fund: auditing belongs to CI, not to every image build.
+ENV NPM_CONFIG_UPDATE_NOTIFIER=false
+RUN npm ci --legacy-peer-deps --no-audit --no-fund
 
 # ── Stage 2: build ──────────────────────────────────────────────────
 FROM node:22.23.4-alpine3.24 AS builder
@@ -24,6 +27,7 @@ WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 ENV NEXT_TELEMETRY_DISABLED=1
+ENV NPM_CONFIG_UPDATE_NOTIFIER=false
 RUN npm run build
 
 # ── Stage 3: runner ─────────────────────────────────────────────────

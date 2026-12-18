@@ -7,7 +7,7 @@
 		"dev": "next dev -p 3001",
 		"build": "next build",
 		"start": "next start -p 3001",
-		"lint": "next lint",
+		"lint": "bunx biome check .",
 		"typecheck": "tsc --noEmit"
 	},
 	"dependencies": {
@@ -31,8 +31,6 @@
 		"clsx": "^2.1.1",
 		"cmdk": "^1.1.1",
 		"date-fns": "^4.1.0",
-		"jspdf": "^2.5.2",
-		"jspdf-autotable": "^3.8.4",
 		"ky": "^2.0.2",
 		"lucide-react": "^0.468.0",
 		"motion": "^14.5.0",
@@ -43,18 +41,18 @@
 		"recharts": "^3.9.2",
 		"sonner": "^2.0.7",
 		"tailwind-merge": "^2.6.0",
-		"tailwindcss-animate": "^1.0.7",
-		"xlsx": "^0.18.5"
+		"tailwindcss-animate": "^1.0.7"
 	},
 	"devDependencies": {
 		"@types/node": "^22.10.0",
 		"@types/react": "^19.0.0",
 		"@types/react-dom": "^19.0.0",
 		"autoprefixer": "^10.4.20",
-		"eslint": "^9.17.0",
-		"eslint-config-next": "^15.1.0",
-		"postcss": "^8.4.49",
+		"postcss": "^8.5.12",
 		"tailwindcss": "^3.4.16",
 		"typescript": "^5.7.0"
+	},
+	"overrides": {
+		"postcss": "$postcss"
 	}
 }

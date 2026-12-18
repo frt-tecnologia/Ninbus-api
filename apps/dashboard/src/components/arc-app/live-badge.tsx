@@ -25,7 +25,7 @@ export function LiveBadge({ scope }: { scope: SseScope | null }) {
 			role="status"
 			title={
 				status === 'live'
-					? 'Atualizações em tempo real ativas — as listas se atualizam sozinhas.'
+					? 'Tempo real ativo: as listas se atualizam sozinhas.'
 					: 'Reconectando ao stream de atualizações…'
 			}
 		>

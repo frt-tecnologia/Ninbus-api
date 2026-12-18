@@ -36,7 +36,7 @@ export function WaffleChart({
 			<div
 				className={s.waffleGrid}
 				role="img"
-				aria-label={`${ariaLabel}: ${total} ${total === 1 ? 'dispositivo' : 'dispositivos'} — ${summary}`}
+				aria-label={`${ariaLabel}: ${total} ${total === 1 ? 'dispositivo' : 'dispositivos'}. ${summary}`}
 			>
 				{cells.map((category, index) => (
 					<span

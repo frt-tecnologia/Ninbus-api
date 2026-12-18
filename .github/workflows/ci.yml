@@ -11,9 +11,8 @@ on:
     # that scope (e.g. `full` after changing .env on the server).
     inputs:
       escopo:
-        description: 'Escopo do deploy (auto = detecta pelo diff)'
-        type: choice
-        options: [auto, full, api, dashboard, hawkbit, nginx]
+        description: 'Escopo do deploy: auto (detecta pelo diff), full, ou serviços separados por vírgula (ex.: api,dashboard)'
+        type: string
         default: auto
 
 concurrency:
@@ -241,30 +240,34 @@ jobs:
           NEW_SHA=$(git rev-parse HEAD)
           OLD_SHA=$(cat .deployed-sha 2>/dev/null || true)
 
+          # Prints the services to rebuild (space separated), "full" or "none".
+          # Several areas in one diff rebuild only those services: "full" is
+          # reserved for infra files that every container depends on.
           classify() {
             local areas=() f
             while IFS= read -r f; do
               case "$f" in
                 apps/dashboard/*)                          areas+=(dashboard) ;;
-                src/*|drizzle/*|Dockerfile|package.json|bun.lock*) areas+=(api) ;;
+                src/*|drizzle/*|Dockerfile|.dockerignore|package.json|bun.lock*|tsconfig*.json|bunfig.toml) areas+=(api) ;;
                 docker/hawkbit/*)                          areas+=(hawkbit) ;;
                 docker/nginx/*)                            areas+=(nginx) ;;
-                docs/*|tests/*|*.md|.gitignore|.env.example) ;;
+                # Not part of any image: the workflow runs from the runner's
+                # checkout, scripts and agent notes are never built.
+                docs/*|tests/*|*.md|.gitignore|.env.example|.github/*|.pi/*|.harness/*|scripts/*|biome.json) ;;
                 *)                                         areas+=(infra) ;;
               esac
             done <<< "$1"
 
-            local uniq n
-            uniq=$(printf '%s\n' "${areas[@]}" | sort -u)
-            n=$(printf '%s\n' "$uniq" | grep -c . || true)
-            if [ "$n" -eq 0 ]; then echo none
-            elif [ "$n" -gt 1 ] || [ "$uniq" = "infra" ]; then echo full
+            local uniq
+            uniq=$(printf '%s\n' "${areas[@]}" | grep . | sort -u | tr '\n' ' ' | sed 's/ $//')
+            if [ -z "$uniq" ]; then echo none
+            elif printf '%s' "$uniq" | grep -qw infra; then echo full
             else echo "$uniq"
             fi
           }
 
           if [ "$SCOPE_OVERRIDE" != "auto" ]; then
-            SCOPE="$SCOPE_OVERRIDE"
+            SCOPE=$(printf '%s' "$SCOPE_OVERRIDE" | tr ',' ' ' | xargs)
           elif [ -z "$OLD_SHA" ] || ! git cat-file -e "${OLD_SHA}^{commit}" 2>/dev/null; then
             SCOPE=full
           else
@@ -276,19 +279,28 @@ jobs:
 
           case "$SCOPE" in
             none)
-              echo "Diff contém apenas docs/tests — nenhum container alterado."
-              ;;
-            dashboard|api|nginx|hawkbit)
-              echo "── build + up --no-deps $SCOPE (demais services intocados) ──"
-              sudo DOCKER_BUILDKIT=0 COMPOSE_DOCKER_CLI_BUILD=0 docker-compose build "$SCOPE"
-              sudo docker-compose up -d --no-deps "$SCOPE"
-              sudo docker image prune -f
+              echo "Diff contém apenas docs/tests/CI — nenhum container alterado."
               ;;
             full)
-              echo "── down + prune + up (fluxo clássico completo) ──"
-              sudo docker-compose down -v
-              sudo docker system prune -a --volumes -f
+              # Named volumes (hawkbit-artifacts) and the database are kept:
+              # artifacts live in S3, but nothing here needs to wipe state.
+              echo "── down + prune + up (todos os services; volumes preservados) ──"
+              sudo docker-compose down
+              sudo docker system prune -a -f
               sudo DOCKER_BUILDKIT=0 COMPOSE_DOCKER_CLI_BUILD=0 docker-compose up -d --build --force-recreate
+              ;;
+            *)
+              for svc in $SCOPE; do
+                case "$svc" in
+                  api|dashboard|hawkbit|nginx) ;;
+                  *) echo "Escopo inválido: $svc (use api, dashboard, hawkbit, nginx ou full)"; exit 1 ;;
+                esac
+              done
+              echo "── build + up --no-deps $SCOPE (demais services intocados) ──"
+              # shellcheck disable=SC2086 — word splitting is the point.
+              sudo DOCKER_BUILDKIT=0 COMPOSE_DOCKER_CLI_BUILD=0 docker-compose build $SCOPE
+              sudo docker-compose up -d --no-deps $SCOPE
+              sudo docker image prune -f
               ;;
           esac
 

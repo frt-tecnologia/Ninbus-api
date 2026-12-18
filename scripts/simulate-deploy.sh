@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Simula o deploy do ci.yml contra o Docker Compose local. Ver docs/ci-branched-deploy.md.
-# Uso: bash scripts/simulate-deploy.sh [escopo]   (auto|full|api|dashboard|hawkbit|nginx)
+# Uso: bash scripts/simulate-deploy.sh [escopo]   (auto|full|none|api|dashboard|hawkbit|nginx|api,dashboard)
 # Pré-requisitos: stack de pé (docker compose up -d) e terminal bash (Git Bash/WSL).
 set -euo pipefail
 cd "$(dirname "$0")/.."

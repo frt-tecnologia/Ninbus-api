@@ -17,18 +17,18 @@ Gravado ao final de cada deploy bem-sucedido, inclusive nos de escopo `none`.
 | Caminhos | Escopo | Efeito |
 |---|---|---|
 | `apps/dashboard/**` | `dashboard` | build + `up -d --no-deps dashboard` |
-| `src/**`, `drizzle/**`, `Dockerfile`, `package.json`, `bun.lock*` | `api` | build + `up -d --no-deps api`; migrations Drizzle aplicadas no boot |
+| `src/**`, `drizzle/**`, `Dockerfile`, `.dockerignore`, `package.json`, `bun.lock*`, `tsconfig*.json`, `bunfig.toml` | `api` | build + `up -d --no-deps api`; migrations Drizzle aplicadas no boot |
 | `docker/hawkbit/**` | `hawkbit` | build + `up -d --no-deps hawkbit` (~3 min de DDI indisponível; API responde 503 protegida) |
 | `docker/nginx/**` | `nginx` | build + `up -d --no-deps nginx` (blip de segundos no proxy) |
-| `docs/**`, `tests/**`, `*.md`, `.gitignore`, `.env.example` | `none` | nenhum container alterado; `.deployed-sha` avança |
-| Qualquer outro caminho (infra) | `full` | fluxo clássico: `down -v` + `system prune -a --volumes` + `up --build --force-recreate` |
+| `docs/**`, `tests/**`, `*.md`, `.gitignore`, `.env.example`, `.github/**`, `.pi/**`, `.harness/**`, `scripts/**`, `biome.json` | `none` | nenhum container alterado; `.deployed-sha` avança (o workflow roda do checkout do runner, não da cópia do server) |
+| Qualquer outro caminho (infra, ex.: `docker-compose.yml`) | `full` | `down` + `system prune -a` + `up --build --force-recreate`; **volumes preservados** |
 
-**Múltiplas áreas no mesmo diff → `full`** (ex.: dashboard + api juntos).
+**Múltiplas áreas no mesmo diff → só os serviços tocados** (ex.: dashboard + api → `build api dashboard` + `up -d --no-deps api dashboard`; o hawkBit fica intocado). `full` só quando um arquivo de infra muda.
 
 ## Botão manual (workflow_dispatch)
 
-Input `escopo` na tela "Run workflow": `auto` (padrão, detecção por diff) ou força
-`full` / `api` / `dashboard` / `hawkbit` / `nginx`. Caso típico do `full` manual:
+Input `escopo` na tela "Run workflow": `auto` (padrão, detecção por diff), `full`, ou
+um ou mais serviços separados por vírgula (`api`, `dashboard`, `hawkbit`, `nginx`, ex.: `api,dashboard`). Valor inválido aborta o deploy. Caso típico do `full` manual:
 `.env` editado direto no server (fora do git, invisível ao diff).
 
 Dispatch só deploya quando disparado de `release/hawkbit-api`; de outra branch roda
@@ -38,7 +38,7 @@ apenas lint + testes.
 
 - Escopos seletivos: `docker image prune -f` (apenas dangling) — preserva o cache
   de build do hawkBit, o mais caro de reconstruir.
-- `full`: `docker system prune -a --volumes -f`, como sempre.
+- `full`: `docker system prune -a -f` — imagens e cache, **sem** `--volumes`; o `down` também não usa `-v`. Os artefatos ficam no S3, mas nada no deploy precisa apagar estado.
 
 ## Rollback
 

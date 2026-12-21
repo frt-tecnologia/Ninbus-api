@@ -21,6 +21,7 @@ import { Input } from '@/components/arc/input/input';
 import { MorphSelect } from '@/components/arc/morph-select/morph-select';
 import { PasswordField } from '@/components/arc/password-field/password-field';
 import { RadioGroup } from '@/components/arc/radio-group/radio-group';
+import { SearchField } from '@/components/arc/search-field/search-field';
 import {
 	categoryService,
 	companyService,
@@ -30,7 +31,8 @@ import {
 } from '@/lib/api';
 import type { Company, Device, FirmwareArtifactType, FirmwareRelease } from '@/types/domain';
 import s from './app.module.css';
-import { Alert, Button, Collection, kindOptions, roleOptions, SafeAction } from './primitives';
+import { DeviceTreeTable } from './device-tree';
+import { Alert, Button, kindOptions, roleOptions, SafeAction } from './primitives';
 
 // ── shared bits ────────────────────────────────────────────────────────
 
@@ -714,6 +716,7 @@ export function RolloutForm({
 	const [company, setCompany] = useState(initialCompany ?? '');
 	const [release, setRelease] = useState(initialRelease ?? '');
 	const [selected, setSelected] = useState<string[]>([]);
+	const [query, setQuery] = useState('');
 	const r = releases.find((x) => x.id === release);
 
 	/**
@@ -730,13 +733,9 @@ export function RolloutForm({
 		? [pilotDraft, ...releases.filter((x) => x.status === 'published')]
 		: releases.filter((x) => x.status === 'published');
 
-	const targets = devices
-		.filter((d) => d.companyId === company && d.status === 'accepted')
-		.map((d) => ({
-			...d,
-			group: '',
-			companyName: companies.find((c) => c.id === d.companyId)?.name ?? '',
-		}));
+	// Every accepted device of the company — no page cap: the tree lists them
+	// all and the company row's checkbox selects the whole fleet at once.
+	const targets = devices.filter((d) => d.companyId === company && d.status === 'accepted');
 
 	async function deploy() {
 		if (!r) throw new Error('Selecione uma release.');
@@ -753,6 +752,7 @@ export function RolloutForm({
 				onChange={(v) => {
 					setCompany(v);
 					setSelected([]);
+					setQuery('');
 				}}
 			/>
 			<MorphSelect
@@ -766,25 +766,30 @@ export function RolloutForm({
 					meta: kindOptions.find((k) => k.value === x.artifactType)?.label,
 				}))}
 			/>
-			<Collection
-				label="Dispositivos alvo"
-				rows={targets}
-				columns={[
-					{ key: 'name', label: 'Dispositivo' },
-					{ key: 'serialNumber', label: 'Serial' },
-					{ key: 'connectionStatus', label: 'Conexão' },
-				]}
-				fields={[
-					{
-						id: 'connectionStatus',
-						label: 'Conexão',
-						options: ['connected', 'disconnected', 'unknown'],
-					},
-				]}
-				selectable
-				selected={selected}
-				onSelectionChange={setSelected}
-			/>
+			{company && (
+				<div className={s.formStack}>
+					<SearchField
+						label="Dispositivos alvo"
+						placeholder="Pesquisar por nome, serial, conexão, firmware…"
+						value={query}
+						onValueChange={setQuery}
+					/>
+					<p className={s.muted}>
+						{selected.length} de {targets.length} selecionado(s)
+					</p>
+					<DeviceTreeTable
+						label="Dispositivos alvo"
+						devices={targets}
+						companies={companies}
+						query={query}
+						paginate={false}
+						maxHeight={480}
+						selection={selected}
+						onSelectionChange={setSelected}
+						emptyState="Nenhum dispositivo aceito nesta empresa"
+					/>
+				</div>
+			)}
 			<SafeAction
 				label="criar deploy"
 				icon={<Rocket strokeWidth={1.75} />}

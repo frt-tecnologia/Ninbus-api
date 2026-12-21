@@ -227,7 +227,11 @@ jobs:
           chmod 600 "$key_file"
           trap 'rm -f "$key_file"' EXIT
 
-          ssh_opts="-i $key_file -o StrictHostKeyChecking=accept-new -o ConnectTimeout=30"
+          # Keepalive: the remote `next build` runs for 10+ min and goes silent
+          # during type-checking; without probes the idle session was reset
+          # mid-build (exit 255, nothing deployed). 30s x 40 = tolerates up to
+          # 20 min of an unresponsive (memory-starved) host before giving up.
+          ssh_opts="-i $key_file -o StrictHostKeyChecking=accept-new -o ConnectTimeout=30 -o ServerAliveInterval=30 -o ServerAliveCountMax=40"
 
           # --- deploy: scope resolved server-side against .deployed-sha (see
           # docs/ci-branched-deploy.md). Selective scopes never touch hawkBit. ---
@@ -249,7 +253,9 @@ jobs:
                 src/*|drizzle/*|Dockerfile|package.json|bun.lock*) areas+=(api) ;;
                 docker/hawkbit/*)                          areas+=(hawkbit) ;;
                 docker/nginx/*)                            areas+=(nginx) ;;
-                docs/*|tests/*|*.md|.gitignore|.env.example) ;;
+                # .github/*: CI config never runs in a container — must not
+                # fall into `infra` (full = down -v + prune, DDI outage).
+                docs/*|tests/*|.github/*|*.md|.gitignore|.env.example) ;;
                 *)                                         areas+=(infra) ;;
               esac
             done <<< "$1"

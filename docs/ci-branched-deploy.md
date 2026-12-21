@@ -20,10 +20,21 @@ Gravado ao final de cada deploy bem-sucedido, inclusive nos de escopo `none`.
 | `src/**`, `drizzle/**`, `Dockerfile`, `package.json`, `bun.lock*` | `api` | build + `up -d --no-deps api`; migrations Drizzle aplicadas no boot |
 | `docker/hawkbit/**` | `hawkbit` | build + `up -d --no-deps hawkbit` (~3 min de DDI indisponível; API responde 503 protegida) |
 | `docker/nginx/**` | `nginx` | build + `up -d --no-deps nginx` (blip de segundos no proxy) |
-| `docs/**`, `tests/**`, `*.md`, `.gitignore`, `.env.example` | `none` | nenhum container alterado; `.deployed-sha` avança |
+| `docs/**`, `tests/**`, `.github/**`, `*.md`, `.gitignore`, `.env.example` | `none` | nenhum container alterado; `.deployed-sha` avança |
 | Qualquer outro caminho (infra) | `full` | fluxo clássico: `down -v` + `system prune -a --volumes` + `up --build --force-recreate` |
 
 **Múltiplas áreas no mesmo diff → `full`** (ex.: dashboard + api juntos).
+
+`.github/**` não deploya nada: o workflow roda no runner, não em container. Um
+merge que só altera o CI avança o `.deployed-sha` sem tocar nos services.
+
+## Conexão SSH
+
+O build remoto roda dentro da sessão SSH (`next build` do dashboard leva 10+ min
+no EC2 e fica sem output durante o type-check). O `ssh_opts` usa
+`ServerAliveInterval=30` / `ServerAliveCountMax=40` para a sessão ociosa não ser
+derrubada no meio do build. Se cair mesmo assim, nada foi trocado (o `up` vem
+depois do build) e o `.deployed-sha` não avança: basta **Re-run failed jobs**.
 
 ## Botão manual (workflow_dispatch)
 

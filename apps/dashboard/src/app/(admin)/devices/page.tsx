@@ -11,6 +11,7 @@
 import { Link2, Plus } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import * as React from 'react';
+import { SearchField } from '@/components/arc/search-field/search-field';
 import SegmentedControl from '@/components/arc/segmented-control/segmented-control';
 import s from '@/components/arc-app/app.module.css';
 import { ArcPageHead } from '@/components/arc-app/arc-page-head';
@@ -71,6 +72,7 @@ export default function DevicesPage() {
 	const { deployments } = useAllDeployments(companies.data?.data ?? []);
 
 	const [selection, setSelection] = React.useState<string[]>([]);
+	const [query, setQuery] = React.useState('');
 	const [form, setForm] = React.useState<DeviceForm | null>(null);
 	const [detail, setDetail] = React.useState<string | null>(search.get('detail'));
 	const view = search.get('view') === 'lista' ? 'lista' : 'empresa';
@@ -111,7 +113,13 @@ export default function DevicesPage() {
 			}
 		>
 			<Guard loading={devices.loading} error={devices.error} onRetry={devices.refetch}>
-				<div className={s.viewSwitch}>
+				<div className={s.deviceToolbar}>
+					<SearchField
+						label="Pesquisar dispositivos"
+						placeholder="Nome, serial, empresa, conexão, firmware, data…"
+						value={query}
+						onValueChange={setQuery}
+					/>
 					<SegmentedControl
 						label="Organização da lista"
 						value={view}
@@ -126,6 +134,7 @@ export default function DevicesPage() {
 					grouped={view === 'empresa'}
 					devices={deviceList}
 					companies={companyList}
+					query={query}
 					selection={selection}
 					onSelectionChange={setSelection}
 					onOpenDevice={setDetail}

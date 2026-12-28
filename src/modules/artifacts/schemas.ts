@@ -176,6 +176,10 @@ export const SoftwareModuleSchema = t.Object({
 			}),
 		),
 	),
+	/** App-side group. Display only: does not affect hawkBit or deployments. */
+	categoryId: t.Union([t.String({ format: 'uuid' }), t.Null()], {
+		description: 'Category (group) this artifact is shown in, or null. Always present.',
+	}),
 	/** Whether this artifact can be safely deleted. */
 	deletable: t.Optional(t.Boolean({ description: 'Se o artefato pode ser deletado' })),
 });

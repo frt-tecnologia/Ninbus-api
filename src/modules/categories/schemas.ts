@@ -139,6 +139,35 @@ export const CategoryDeviceRemoveResponseSchema = t.Object({
 	}),
 });
 
+// ---------------------------------------------------------------------------
+// Category files (artifacts) — at most one category per artifact, app-side only
+// ---------------------------------------------------------------------------
+
+const artifactIdList = (description: string) =>
+	t.Optional(
+		// Upper bound = Postgres integer. 1000 ids per list is above the app's 500.
+		t.Array(t.Integer({ minimum: 1, maximum: 2147483647 }), { maxItems: 1000, description }),
+	);
+
+export const updateCategoryArtifactsSchema = t.Object({
+	add: artifactIdList('Artifact ids (the `id` from GET /artifacts) to put in this category'),
+	remove: artifactIdList('Artifact ids to take out of this category'),
+	moveFromOtherGroups: t.Optional(
+		t.Boolean({
+			description: 'Allow `add` to take artifacts from other categories (default false)',
+		}),
+	),
+});
+
+export const CategoryArtifactsResponseSchema = t.Object({
+	message: t.String(),
+	data: t.Object({
+		added: t.Number({ description: 'Artifacts that entered this category (includes moved)' }),
+		removed: t.Number({ description: 'Artifacts that left this category' }),
+		moved: t.Number({ description: 'Of the added ones, how many came from another category' }),
+	}),
+});
+
 // Select schema (kept for completeness / other uses)
 export const selectDeviceSchema = createSelectSchema(devices, {
 	createdAt: dateTimeString,

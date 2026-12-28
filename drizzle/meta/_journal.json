@@ -218,6 +218,13 @@
       "when": 1797569023342,
       "tag": "0030_deployment_soft_cancel",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1798402690692,
+      "tag": "0031_category_artifacts",
+      "breakpoints": true
     }
   ]
 }

@@ -153,6 +153,12 @@ Também suporta `yard` e `custom`.
 Deletar o grupo cascade as atribuições (dispositivos permanecem). Um device pode
 estar em N grupos simultaneamente.
 
+**Arquivos do grupo (no máximo 1 grupo por arquivo):** `PATCH /categories/:categoryId/artifacts`
+(`groups.manage`) + `categoryId` nos GET de artifacts. Tabela local `category_artifacts`
+(PK `company_id, artifact_id` = SM id). **Só visualização no app**: NUNCA chamar o hawkBit
+nem usar o grupo para filtrar/limitar deployments. Independente da N:N legada
+`artifact_category_assignments` (`/artifacts/:id/categories`). Ver `docs/flutter-category-integration.md` §3.1.
+
 ## hawkBit Integration
 
 ### Conceitos

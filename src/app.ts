@@ -12,6 +12,7 @@ import { artifactCategoryRoutes } from '@modules/artifacts/category-routes';
 import { artifactManageRoutes } from '@modules/artifacts/manage-routes';
 import { authModule } from '@modules/auth';
 import { categoriesModule } from '@modules/categories';
+import { categoryArtifactRoutes } from '@modules/categories/artifact-routes';
 import { categoryMemberRoutes } from '@modules/categories/member-routes';
 import { companiesModule } from '@modules/companies';
 import { designationRoutes } from '@modules/companies/designation-routes';
@@ -121,6 +122,7 @@ export const createApp = () => {
 				if (hasFileError) {
 					return {
 						error: 'Validation error',
+						code: 'VALIDATION_ERROR',
 						message:
 							'File upload requires multipart/form-data with a binary file field. Send Content-Type: multipart/form-data with the file attached.',
 					};
@@ -130,6 +132,7 @@ export const createApp = () => {
 
 				return {
 					error: 'Validation error',
+					code: 'VALIDATION_ERROR',
 					message: parsedMessage,
 				};
 			}
@@ -138,7 +141,11 @@ export const createApp = () => {
 			if (code === 'PARSE') {
 				set.status = 400;
 				appLogger.warn('[APP] Malformed request body: %s', errorMessage);
-				return { error: 'Bad Request', message: 'Malformed request body' };
+				return {
+					error: 'Bad Request',
+					code: 'VALIDATION_ERROR',
+					message: 'Malformed request body',
+				};
 			}
 
 			appLogger.error({
@@ -177,6 +184,7 @@ export const createApp = () => {
 		.use(designationRoutes)
 		.use(categoriesModule)
 		.use(categoryMemberRoutes)
+		.use(categoryArtifactRoutes)
 		.use(devicesModule)
 		.use(deviceCategoryRoutes)
 		.use(deviceConnectionsRoutes)

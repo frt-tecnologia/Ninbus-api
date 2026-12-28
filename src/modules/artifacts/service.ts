@@ -1,6 +1,6 @@
 import { hawkbitConfig } from '@common/config/hawkbit';
 import { db } from '@common/db';
-import { artifacts } from '@common/db/schema';
+import { artifacts, categoryArtifacts } from '@common/db/schema';
 import {
 	type HawkbitArtifact,
 	type HawkbitSoftwareModule,
@@ -9,7 +9,7 @@ import {
 	resolveArtifactType,
 } from '@common/hawkbit/client';
 import { appLogger } from '@common/logger';
-import { eq } from 'drizzle-orm';
+import { and, eq, getTableColumns } from 'drizzle-orm';
 
 // Re-exports from split files
 export { deleteArtifact, resolveLockStatus } from './lock-resolution';
@@ -58,7 +58,15 @@ export async function requireOwnership(companyId: string, hawkbitSmId: number): 
 // Helpers
 
 /** Local artifact record fields used as the canonical source for display metadata. */
-type ArtifactDisplayMeta = Pick<typeof artifacts.$inferSelect, 'name' | 'description'>;
+type ArtifactDisplayMeta = Pick<typeof artifacts.$inferSelect, 'name' | 'description'> & {
+	categoryId: string | null;
+};
+
+/** Join condition: an artifact and its (at most one) app-side group. */
+const ARTIFACT_GROUP_JOIN = and(
+	eq(categoryArtifacts.artifactId, artifacts.hawkbitSmId),
+	eq(categoryArtifacts.companyId, artifacts.companyId),
+);
 
 /**
  * Build an EnrichedSoftwareModule from LOCAL DB data only (no hawkBit call).
@@ -67,7 +75,7 @@ type ArtifactDisplayMeta = Pick<typeof artifacts.$inferSelect, 'name' | 'descrip
  * (size, hashes) and lock status. Mirrors deployments' enrichOrphanedDeployment.
  */
 function enrichOrphanedSoftwareModule(
-	local: typeof artifacts.$inferSelect,
+	local: typeof artifacts.$inferSelect & { categoryId: string | null },
 ): EnrichedSoftwareModule {
 	const ninbusType = resolveArtifactType(local.artifactType);
 	return {
@@ -90,6 +98,7 @@ function enrichOrphanedSoftwareModule(
 		lockedByDistributionSets: [],
 		// Conservative: don't allow delete without confirming lock status via hawkBit.
 		deletable: false,
+		categoryId: local.categoryId,
 	};
 }
 
@@ -102,8 +111,13 @@ async function getEnrichedArtifact(
 	smId: number,
 ): Promise<EnrichedSoftwareModule> {
 	const [local] = await db
-		.select({ name: artifacts.name, description: artifacts.description })
+		.select({
+			name: artifacts.name,
+			description: artifacts.description,
+			categoryId: categoryArtifacts.categoryId,
+		})
 		.from(artifacts)
+		.leftJoin(categoryArtifacts, ARTIFACT_GROUP_JOIN)
 		.where(eq(artifacts.hawkbitSmId, smId));
 	return enrichSoftwareModule(await hawkbitSoftwareModules.get(smId), companyId, local);
 }
@@ -172,6 +186,7 @@ export async function enrichSoftwareModule(
 		size: totalSize || undefined,
 		lockedByDistributionSets: lockInfo.lockedByDistributionSets,
 		deletable: lockInfo.deletable,
+		categoryId: local?.categoryId ?? null,
 	};
 }
 
@@ -223,7 +238,11 @@ export async function listArtifacts(
 	// 1. Get local artifact records for this company
 	let localArtifacts: any[];
 	try {
-		localArtifacts = await db.select().from(artifacts).where(eq(artifacts.companyId, companyId));
+		localArtifacts = await db
+			.select({ ...getTableColumns(artifacts), categoryId: categoryArtifacts.categoryId })
+			.from(artifacts)
+			.leftJoin(categoryArtifacts, ARTIFACT_GROUP_JOIN)
+			.where(eq(artifacts.companyId, companyId));
 	} catch (dbError: any) {
 		appLogger.error('[ARTIFACTS] DB query failed: %s', dbError?.message ?? 'unknown');
 		return { data: [], total: 0 };
@@ -241,7 +260,7 @@ export async function listArtifacts(
 		const localById = new Map<number, ArtifactDisplayMeta>(
 			localArtifacts.map((a: any) => [
 				a.hawkbitSmId as number,
-				{ name: a.name, description: a.description },
+				{ name: a.name, description: a.description, categoryId: a.categoryId },
 			]),
 		);
 		// One lock index for the whole listing (only needed if anything is locked).

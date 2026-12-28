@@ -53,7 +53,8 @@ export const swaggerConfig = {
 			},
 			{
 				name: 'Categories',
-				description: 'Device grouping within a company (bus lines, garages, yards, regions)',
+				description:
+					'Device and file grouping within a company (bus lines, garages, yards, regions). Organization only.',
 			},
 			{
 				name: 'Devices',

@@ -182,6 +182,7 @@ export function withAuth<T extends Elysia<any, any, any, any, any, any, any>>(ap
 							set.status = 403;
 							return {
 								error: 'Forbidden',
+								code: 'MISSING_CAPABILITY',
 								message: `Missing capability: '${capability}'`,
 							};
 						}

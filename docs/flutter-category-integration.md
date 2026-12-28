@@ -137,6 +137,39 @@ Caso o Flutter precise mostrar "em quais grupos este dispositivo está" (visão 
 
 ---
 
+## 3.1 Arquivos do grupo
+
+O grupo de um arquivo serve **só para organizar a visualização no app**. Fica no banco
+local (`category_artifacts`): não chama o hawkBit, não envia nada aos dispositivos e não
+limita o envio. Um arquivo fica em **no máximo um grupo** (garantido pela chave primária).
+
+**Ler:** `GET .../artifacts/` e `GET .../artifacts/:artifactId` trazem `categoryId`
+(id do grupo ou `null`, sempre presente).
+
+**Alterar:** `PATCH /api/companies/:companyId/categories/:categoryId/artifacts` (permissão `groups.manage`)
+```json
+{ "add": [12, 15], "remove": [9], "moveFromOtherGroups": false }
+```
+**200** → `{ "message": "...", "data": { "added": 2, "removed": 1, "moved": 0 } }`
+
+- Ids são o `id` de `GET /artifacts/`. Até 1000 por lista. Tudo ou nada; repetir não muda nada.
+- `add` de arquivo de outro grupo só troca com `moveFromOtherGroups: true`; senão, 409.
+- `remove` de arquivo que não está neste grupo é ignorado.
+- Excluir o grupo deixa os arquivos sem grupo; excluir o arquivo apaga a ligação.
+
+| HTTP | `code` | Quando |
+|---|---|---|
+| 400 | `VALIDATION_ERROR` | Listas vazias, id inválido ou o mesmo id em `add` e `remove` |
+| 403 | `MISSING_CAPABILITY` | Sem `groups.manage` |
+| 404 | `CATEGORY_NOT_FOUND` | Grupo não existe ou é de outra empresa |
+| 404 | `ARTIFACT_NOT_FOUND` | Arquivo de `add` não existe ou é de outra empresa |
+| 409 | `ARTIFACT_IN_OTHER_CATEGORY` | Arquivo de outro grupo sem `moveFromOtherGroups` |
+
+> As rotas antigas `/artifacts/:artifactId/categories` (vários grupos por arquivo, tabela
+> `artifact_category_assignments`) são **independentes** e não alteram `categoryId`. Não use as duas.
+
+---
+
 ## 4. Exemplo de fluxo completo no Flutter
 
 ```dart

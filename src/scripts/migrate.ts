@@ -323,6 +323,17 @@ export async function runStartupMigrations(databaseUrl?: string) {
 				}
 			}
 
+			if (/^0031_/.test(entry.tag)) {
+				// Index check — the index is the LAST statement, so its presence means
+				// the whole migration ran.
+				const idx = await client`SELECT indexname FROM pg_indexes
+					WHERE schemaname = 'public' AND indexname = 'idx_category_artifacts_category'`;
+				if (idx.length > 0) {
+					appLogger.info('[MIGRATION] ✓ Already applied: %s', entry.tag);
+					continue;
+				}
+			}
+
 			// Apply the migration
 			appLogger.info('[MIGRATION] Applying: %s', entry.tag);
 			const sql = fs.readFileSync(sqlFile, 'utf8');

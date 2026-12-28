@@ -44,7 +44,7 @@ Tabela `company_role_policies(company_id, role)` guarda um mapa `{capability: bo
 ## Uso na API
 
 - Rota empresa-escopada com cargo mínimo: `companyRole: 'manager'` (macro em `auth-guard.ts`; hierarquia owner > manager > operator > observer).
-- Rota empresa-escopada por capability: `requireCapability: 'members.manage'` — resolve membership, aplica override da empresa e retorna 403 `Missing capability` quando negado.
+- Rota empresa-escopada por capability: `requireCapability: 'members.manage'` — resolve membership, aplica override da empresa e retorna 403 `Missing capability` (`code: MISSING_CAPABILITY`) quando negado.
 - Super admin (fábrica, `SUPER_ADMIN_EMAILS`) tem bypass: todas as capabilities.
 - Ambas as macros exigem `:companyId` no path.
 

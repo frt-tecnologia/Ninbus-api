@@ -28,6 +28,7 @@ export default defineConfig({
 		'posts',
 		'artifacts',
 		'artifact_category_assignments',
+		'category_artifacts',
 		'deployments',
 		'firmware_releases',
 		'activity_log',

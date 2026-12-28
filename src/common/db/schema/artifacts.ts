@@ -84,3 +84,30 @@ export const artifactCategoryAssignments = pgTable(
 	],
 );
 export type ArtifactCategoryAssignment = typeof artifactCategoryAssignments.$inferSelect;
+
+/**
+ * App-side file group: at most ONE category per artifact, enforced by the PK.
+ * Display only — never read by hawkBit flows. Independent of the N:N table above.
+ */
+export const categoryArtifacts = pgTable(
+	'category_artifacts',
+	{
+		companyId: uuid('company_id')
+			.notNull()
+			.references(() => companies.id, { onDelete: 'cascade' }),
+		/** Public artifact id (hawkBit SM id, as returned by GET /artifacts). */
+		artifactId: integer('artifact_id')
+			.notNull()
+			.references(() => artifacts.hawkbitSmId, { onDelete: 'cascade' }),
+		categoryId: uuid('category_id')
+			.notNull()
+			.references(() => categories.id, { onDelete: 'cascade' }),
+		assignedBy: text('assigned_by').references(() => user.id, { onDelete: 'set null' }),
+		assignedAt: timestamp('assigned_at', { withTimezone: true }).notNull().defaultNow(),
+	},
+	(table) => [
+		primaryKey({ columns: [table.companyId, table.artifactId] }),
+		index('idx_category_artifacts_category').on(table.categoryId),
+	],
+);
+export type CategoryArtifact = typeof categoryArtifacts.$inferSelect;

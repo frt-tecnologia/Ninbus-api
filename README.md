@@ -190,6 +190,12 @@ curl http://localhost:8081/api/companies \
 | `PUT /` | operator | Substituir todos os membros |
 | `DELETE /:deviceId` | operator | Remover um membro |
 
+**Arquivos do grupo** (`/:categoryId/artifacts`):
+
+| Rota | Permissão | Descrição |
+|------|-----------|-----------|
+| `PATCH /` | `groups.manage` | Adicionar/remover arquivos (tudo ou nada; um arquivo fica em no máximo um grupo). Só organização no app: não chama o hawkBit |
+
 ### Dispositivos — `/api/companies/:companyId/devices/*`
 
 | Rota | Role min. | Descrição |
@@ -229,7 +235,7 @@ curl http://localhost:8081/api/companies \
 |------|-----------|-----------|
 | `POST /` | operator | Upload firmware (.fir/.frz/.bin) |
 | `GET /types` | viewer | Tipos de artefato |
-| `GET /` | viewer | Listar (com size + hashes) |
+| `GET /` | viewer | Listar (com size + hashes + `categoryId`) |
 | `GET /:artifactId` | viewer | Detalhes |
 | `GET /:artifactId/download` | viewer | Info de download |
 | `PUT /:artifactId` | operator | Atualizar metadados |

@@ -34,6 +34,8 @@ export interface EnrichedSoftwareModule extends HawkbitSoftwareModule {
 	size?: number;
 	lockedByDistributionSets: Array<{ id: number; name: string; status: 'active' | 'completed' }>;
 	deletable: boolean;
+	/** App-side group (local DB only); null when the artifact has no group. */
+	categoryId: string | null;
 }
 
 export class ArtifactValidationError extends Error {

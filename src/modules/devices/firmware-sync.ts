@@ -13,14 +13,17 @@
  * Cost control: only devices that can actually learn something are polled —
  *  - hawkbitUpdateStatus='pending' → a deployment just (re)installed firmware
  *  - firmware_version IS NULL      → the device never reported a version yet
- * (one-shot per new device; steady-state fleets generate ZERO extra calls).
+ *  - left 'pending' recently       → settle window: the device reports the new
+ *    version only AFTER rebooting, usually once the action is already finished
+ *    ('in_sync'); without it the old version would stay in the DB forever
+ * (steady-state fleets generate ZERO extra calls).
  */
 import { hawkbitConfig } from '@common/config/hawkbit';
 import { db } from '@common/db';
 import { devices } from '@common/db/schema';
 import { hawkbitTargets } from '@common/hawkbit/client';
 import { appLogger } from '@common/logger';
-import { and, eq, isNull, or, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 
 /** DDI attribute keys the device firmware is expected to report. */
 export const FW_ATTRIBUTE_KEYS = {
@@ -38,6 +41,23 @@ export function extractFirmwareVersions(
 	return { firmwareVersion, controllerFirmwareVersion };
 }
 
+/** How long a device keeps being polled after it was last seen 'pending' (ms). */
+export const SETTLE_WINDOW_MS = 10 * 60_000;
+
+/** deviceId → settle deadline (ms epoch). In-memory: after a restart the
+ *  on-demand refresh (firmware/version-refresh.ts) is the safety net. */
+const settleUntil = new Map<string, number>();
+
+/** Ids still inside the settle window; expired entries are dropped. */
+export function settlingDeviceIds(until: Map<string, number>, nowMs: number): string[] {
+	const ids: string[] = [];
+	for (const [id, deadline] of until) {
+		if (nowMs >= deadline) until.delete(id);
+		else ids.push(id);
+	}
+	return ids;
+}
+
 /** Max concurrent attribute fetches (matches the sync engine's batch size). */
 const CONCURRENCY = 10;
 
@@ -45,24 +65,35 @@ const CONCURRENCY = 10;
 export async function syncFirmwareVersions(): Promise<number> {
 	if (!hawkbitConfig.enabled) return 0;
 
-	// Eligible: deploying right now OR never reported a version.
+	// Eligible: deploying right now, just finished deploying OR never reported.
+	const settling = settlingDeviceIds(settleUntil, Date.now());
 	const eligible = await db
 		.select({
 			id: devices.id,
 			hawkbitTargetId: devices.hawkbitTargetId,
 			firmwareVersion: devices.firmwareVersion,
 			controllerFirmwareVersion: devices.controllerFirmwareVersion,
+			hawkbitUpdateStatus: devices.hawkbitUpdateStatus,
 		})
 		.from(devices)
 		.where(
 			and(
 				sql`${devices.hawkbitTargetId} IS NOT NULL`,
-				or(eq(devices.hawkbitUpdateStatus, 'pending'), isNull(devices.firmwareVersion)),
+				or(
+					eq(devices.hawkbitUpdateStatus, 'pending'),
+					isNull(devices.firmwareVersion),
+					settling.length > 0 ? inArray(devices.id, settling) : undefined,
+				),
 			),
 		)
 		.limit(500);
 
 	if (eligible.length === 0) return 0;
+
+	const settleDeadline = Date.now() + SETTLE_WINDOW_MS;
+	for (const device of eligible) {
+		if (device.hawkbitUpdateStatus === 'pending') settleUntil.set(device.id, settleDeadline);
+	}
 
 	let updated = 0;
 	for (let i = 0; i < eligible.length; i += CONCURRENCY) {
@@ -85,6 +116,8 @@ export async function syncFirmwareVersions(): Promise<number> {
 						.set({ ...versions, updatedAt: new Date() })
 						.where(eq(devices.id, device.id));
 					updated++;
+					// Post-install report captured — no need to keep polling this device.
+					if (device.hawkbitUpdateStatus !== 'pending') settleUntil.delete(device.id);
 				} catch (error: any) {
 					appLogger.debug(
 						'[SYNC] Firmware attributes fetch failed for %s: %s',

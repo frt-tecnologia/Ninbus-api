@@ -163,20 +163,26 @@ O **sync engine** chama `GET /rest/v1/targets/{controllerId}/attributes`
 
 - estão com `hawkbitUpdateStatus=pending` (deploy ativo — a versão acabou de
   mudar), **ou**
-- nunca reportaram versão (`devices.firmware_version IS NULL`) — uma consulta
-  única por dispositivo novo.
+- saíram de `pending` há menos de 10 min (**janela de acomodação**) — o device só
+  reporta a versão nova depois do reboot, em geral com a action já finalizada;
+  a consulta para assim que a versão nova chega, **ou**
+- nunca reportaram versão (`devices.firmware_version IS NULL`).
 
 Frota em estado estável gera **zero** chamadas extras de atributos.
 
-**Gap coberto — refresh on-demand:** a transição `pending → in_sync` pode
-acontecer no mesmo ciclo de sync, *antes* do report pós-instalação ser
-puxado, deixando a versão local uma release atrás sem caminho de fundo para
-corrigir. Por isso os endpoints de status
-(`GET /companies/:id/devices/firmware/status` e as views admin de devices)
+**Gap coberto — refresh on-demand:** se o report chegar depois da janela de
+acomodação (device offline após instalar, API reiniciada), não há caminho de
+fundo para corrigir. Por isso os endpoints de leitura
+(`GET /companies/:id/devices`, `GET /companies/:id/devices/:deviceId`,
+`GET /companies/:id/devices/firmware/status` e as views admin de devices)
 rodam um **refresh on-demand** (`refreshStaleFirmwareVersions`): puxa os
 atributos dos dispositivos cuja versão local está atrás da última release,
 com rate-limit em memória de 60s por dispositivo. Auto-limitante: quando o
-report iguala a última release, o dispositivo sai da seleção.
+report iguala a última release, o dispositivo sai da seleção. O detalhe
+(`/:deviceId`) consulta sempre, sem comparar com o catálogo, o que cobre
+downgrade, release não publicada e update só do controlador. Na listagem e no
+detalhe a espera é limitada a 2s; se o hawkBit demorar, a resposta sai com a
+última versão conhecida.
 
 > Nota: o sync de fundo só roda para companies com sessão ativa (janela de
 > 300s — ver `getActiveCompanyIds`). O status `hawkbitUpdateStatus` final

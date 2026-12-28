@@ -13,6 +13,10 @@ import {
 	registerDeviceSchema,
 	updateDeviceSchema,
 } from '@modules/devices/schemas';
+import {
+	refreshFirmwareForDevice,
+	refreshFirmwareForList,
+} from '@modules/firmware/version-refresh';
 import { logActivity } from '@modules/observability/activity-service';
 import { Elysia, t } from 'elysia';
 import { loadDevice } from './auth';
@@ -31,8 +35,8 @@ const deviceParams = t.Object({
  * Devices Module — Ninbus device management with hawkBit integration.
  *
  * Architecture: Background sync worker keeps local DB fresh with hawkBit data.
- * API routes ONLY read from local DB — zero hawkBit calls on list/detail.
- * Single-device detail uses stale-while-revalidate if data is old.
+ * List/detail read from the local DB after a bounded, best-effort refresh
+ * (list: connection status + outdated firmware versions; detail: firmware version).
  *
  * Role requirements:
  * - GET /              → viewer (list devices)
@@ -56,6 +60,8 @@ export const devicesModule = withAuth(new Elysia({ prefix: '/api/companies/:comp
 			await Promise.race([syncP, new Promise((r) => setTimeout(r, 2000))]);
 
 			const deviceList = await service.getCompanyDevices(params.companyId);
+			// Pull the version the device reported after an update (bounded, rate-limited).
+			await refreshFirmwareForList(deviceList);
 			return { data: deviceList, total: deviceList.length };
 		},
 		{
@@ -157,8 +163,9 @@ export const devicesModule = withAuth(new Elysia({ prefix: '/api/companies/:comp
 				set.status = result.status;
 				return result.body;
 			}
-			// Return device from local DB immediately
-			// Background worker keeps data fresh. No on-request hawkBit call.
+			// Local DB row; only the firmware version is re-checked against hawkBit
+			// (bounded to 2s, at most one call per device per minute).
+			await refreshFirmwareForDevice(result.device);
 			return { data: result.device };
 		},
 		{

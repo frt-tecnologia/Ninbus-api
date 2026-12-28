@@ -249,7 +249,9 @@ export const deploymentDeviceRoutes = withAuth(
 					});
 					if (statusList.content[0]?.type === 'finished') {
 						const { freezeTargetAsInstalled } = await import('./snapshot');
-						await freezeTargetAsInstalled(dsId, params.targetId, actionId);
+						const { fetchActionTiming } = await import('./timing');
+						const timing = await fetchActionTiming(params.targetId, actionId);
+						await freezeTargetAsInstalled(dsId, params.targetId, actionId, timing);
 					}
 				} catch {
 					/* status lookup best-effort */

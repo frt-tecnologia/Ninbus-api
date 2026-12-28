@@ -56,7 +56,7 @@ Funções principais:
 |-------|---------|---------------|
 | Sync engine (poll de actions) | `sync-progress.ts` | A cada ciclo, ao detectar fase terminal (installed/canceled/error), chama `freezeOnTerminalPhase`. |
 | Cancelar action (DELETE) | `device-routes.ts` | Antes de cancelar, se o target já estava `finished`, freeze como installed. Depois, freeze como canceled (respeitando sticky). |
-| `target-statuses` (GET) | `trail.ts` | Se o target tem snapshot frozen, retorna direto do snapshot (não busca hawkBit). Senão, busca hawkBit em tempo real. |
+| `target-statuses` (GET) | `trail.ts` | Se o target tem snapshot frozen, retorna direto do snapshot (só busca no hawkBit os horários `startedAt`/`finishedAt` que faltam em registros antigos). Senão, busca hawkBit em tempo real. |
 | `listDeployments` (GET) | `service.ts` | Não filtra mais `!ds.deleted` — todos os deployments do DB local aparecem (DSes soft-deleted usam 100% snapshot). |
 
 ## Validação empírica (Docker, hawkBit habilitado)

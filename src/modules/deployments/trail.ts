@@ -15,6 +15,7 @@ import { diagnoseOtaAction, type OtaDiagnostic } from '@common/types/ota-diagnos
 import { hexToDisplay } from '@common/utils/serial-number';
 import { eq } from 'drizzle-orm';
 import { getSnapshot } from './snapshot';
+import { fetchActionTiming } from './timing';
 import {
 	type DeploymentOutcome,
 	findTargetActionId,
@@ -44,6 +45,10 @@ export interface TargetDeploymentStatus {
 		active: boolean;
 		status: string;
 		createdAt?: number;
+		/** Epoch ms of the device's first report in this deployment. */
+		startedAt?: number;
+		/** Epoch ms of the closing report (success or error). */
+		finishedAt?: number;
 		/** Semantic phase computed from latest status entry. */
 		phase: DeploymentPhase;
 		/** Latest download progress (0-100) or null. */
@@ -157,12 +162,19 @@ export async function getDeploymentTargetStatuses(
 			// cancelled devices visible in old deployments.
 			const frozenEntry = snapshot[controllerId];
 			if (frozenEntry?.frozen) {
+				// Entries frozen before timing was stored: read it from hawkBit.
+				const { startedAt, finishedAt } =
+					frozenEntry.finishedAt || frozenEntry.phase === 'canceled'
+						? frozenEntry
+						: await fetchActionTiming(controllerId, frozenEntry.actionId);
 				const resolved = resolveDeviceOutcome(
 					{
 						id: frozenEntry.actionId ?? 0,
 						type: frozenEntry.actionType ?? 'update',
 						active: false,
 						status: frozenEntry.finalStatus ?? frozenEntry.phase,
+						...(startedAt ? { startedAt } : {}),
+						...(finishedAt ? { finishedAt } : {}),
 						phase: frozenEntry.phase,
 						progress: null,
 						message: frozenEntry.finalStatus ?? frozenEntry.phase,

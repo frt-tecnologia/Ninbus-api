@@ -334,6 +334,8 @@ sobrescrito (nem por cancel). Dispositivos em estado não-terminal viram `cancel
 quando o deployment é cancelado.
 
 - `GET /target-statuses` prefere snapshot frozen (preserva histórico).
+- `action.startedAt`/`finishedAt` (epoch ms, opcionais): primeiro reporte do
+  dispositivo e reporte de fechamento (`timing.ts`); gravados no freeze.
 - `GET /deployments` NÃO filtra `!deleted` (histórico nunca some).
 - Sync engine freeze automaticamente em fases terminais.
 

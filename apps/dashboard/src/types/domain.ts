@@ -158,6 +158,9 @@ export interface EnrichedDeployment {
 // ── Target status (per-device deployment outcome) ────────────────────
 
 export interface TargetActionStatus {
+	/** Epoch ms: device's first report / closing report. Absent when unknown. */
+	startedAt?: number;
+	finishedAt?: number;
 	id: number;
 	type: string;
 	active: boolean;

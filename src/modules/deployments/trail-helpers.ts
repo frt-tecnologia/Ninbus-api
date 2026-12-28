@@ -12,9 +12,10 @@ import {
 	diagnoseOtaAction,
 	type OtaDiagnostic,
 } from '@common/types/ota-diagnostics';
+import { type ActionTiming, resolveActionTiming } from './timing';
 
 /** Shape of the per-target action block returned by the trail endpoints. */
-export interface TargetActionInfo {
+export interface TargetActionInfo extends ActionTiming {
 	id: number;
 	type: string;
 	active: boolean;
@@ -65,12 +66,14 @@ export async function resolveActionStatus(
 				action.active || latest.type === 'error' || latest.type === 'warning'
 					? diagnoseOtaAction(statusList.content, statusList.total)
 					: null;
+			const timing = await resolveActionTiming(controllerId, action.id, statusList);
 			return {
 				id: action.id,
 				type: action.type,
 				active: action.active,
 				status: action.status,
 				createdAt: action.createdAt,
+				...timing,
 				phase: enriched.phase,
 				progress,
 				message: diagnostic ? describeOtaDiagnostic(diagnostic) : enriched.displayMessage,

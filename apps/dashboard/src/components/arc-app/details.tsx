@@ -35,6 +35,7 @@ import {
 } from '@/lib/api';
 import type { ActivityLogEntry } from '@/lib/api/observability';
 import { auditEventTitle } from '@/lib/audit-labels';
+import { deploymentTiming, deviceTiming, formatDuration } from '@/lib/deployments/duration';
 import type {
 	Company,
 	Device,
@@ -632,7 +633,9 @@ export function RolloutDetails({
 		serial: t.serialDisplay ?? '',
 		status: deviceResult(t),
 		message: t.action?.message ?? '',
+		...deviceTiming(t, deployment.createdAt),
 	}));
+	const total = deploymentTiming(deployment, statuses.data?.data ?? []);
 
 	const waffleData = React.useMemo(() => {
 		const counts = { waiting: 0, running: 0, done: 0, failed: 0, canceled: 0 };
@@ -666,6 +669,17 @@ export function RolloutDetails({
 				<p className={s.muted}>Carregando resultado por dispositivo…</p>
 			) : (
 				<>
+					{total && (
+						<p>
+							{total.running ? 'Em andamento há ' : 'Tempo total: '}
+							<strong className={s.tabular}>{formatDuration(total.seconds)}</strong>
+							<span className={s.cellSub}>
+								{total.running
+									? 'Desde o envio; ainda há dispositivos pendentes.'
+									: 'Do envio até o último dispositivo terminar.'}
+							</span>
+						</p>
+					)}
 					<WaffleChart data={waffleData} selected={wafflePick} onSelect={setWafflePick} />
 					<Collection
 						label="Resultados da atualização"
@@ -689,6 +703,18 @@ export function RolloutDetails({
 								),
 							},
 							{ key: 'status', label: 'Resultado', render: (v) => <Status value={String(v)} /> },
+							{
+								key: 'updateSeconds',
+								label: 'Atualização',
+								numeric: true,
+								render: (v) => formatDuration(v as number | undefined),
+							},
+							{
+								key: 'sinceSentSeconds',
+								label: 'Desde o envio',
+								numeric: true,
+								render: (v) => formatDuration(v as number | undefined),
+							},
 							{ key: 'message', label: 'Última mensagem' },
 						]}
 					/>

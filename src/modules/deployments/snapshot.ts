@@ -13,12 +13,13 @@ import { deployments } from '@common/db/schema';
 import { appLogger } from '@common/logger';
 import type { DeploymentPhase } from '@common/types/deployment-status';
 import { eq } from 'drizzle-orm';
+import { type ActionTiming, fetchActionTiming } from './timing';
 
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
 
-export interface TargetSnapshotEntry {
+export interface TargetSnapshotEntry extends ActionTiming {
 	controllerId: string;
 	name?: string;
 	/** Semantic phase — installed/canceled/error/assigned/etc. */
@@ -127,6 +128,8 @@ export async function updateTargetSnapshot(
 		actionId: partial.actionId ?? existing?.actionId ?? null,
 		actionType: partial.actionType ?? existing?.actionType,
 		finalStatus: partial.finalStatus ?? existing?.finalStatus,
+		startedAt: partial.startedAt ?? existing?.startedAt,
+		finishedAt: partial.finishedAt ?? existing?.finishedAt,
 		frozen: shouldFreeze,
 		snapshotAt: new Date().toISOString(),
 	};
@@ -180,8 +183,10 @@ export async function freezeTargetAsInstalled(
 	dsId: number,
 	controllerId: string,
 	actionId?: number,
+	timing: ActionTiming = {},
 ): Promise<void> {
 	await updateTargetSnapshot(dsId, controllerId, {
+		...timing,
 		phase: 'installed',
 		actionId: actionId ?? null,
 		actionType: 'update',
@@ -240,11 +245,14 @@ export async function freezeOnTerminalPhase(
 	rawStatus: string,
 ): Promise<void> {
 	if (phase === 'installed') {
-		await freezeTargetAsInstalled(dsId, controllerId, actionId);
+		const timing = await fetchActionTiming(controllerId, actionId);
+		await freezeTargetAsInstalled(dsId, controllerId, actionId, timing);
 	} else if (phase === 'canceled') {
 		await freezeTargetAsCanceledIfNotInstalled(dsId, controllerId, actionId);
 	} else if (phase === 'error') {
+		const timing = await fetchActionTiming(controllerId, actionId);
 		await updateTargetSnapshot(dsId, controllerId, {
+			...timing,
 			phase: 'error',
 			actionId,
 			actionType,

@@ -38,6 +38,12 @@ export const TargetActionStatusSchema = t.Object({
 	active: t.Boolean(),
 	status: t.String(),
 	createdAt: t.Optional(t.Number()),
+	startedAt: t.Optional(
+		t.Number({ description: "Epoch ms of the device's first report in this deployment" }),
+	),
+	finishedAt: t.Optional(
+		t.Number({ description: 'Epoch ms of the closing report (success or error)' }),
+	),
 	phase: t.String({
 		description:
 			'Semantic phase: assigned, pending, downloading, downloaded, installing, installed, error, canceled, unknown',

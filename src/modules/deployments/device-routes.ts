@@ -249,7 +249,9 @@ export const deploymentDeviceRoutes = withAuth(
 					});
 					if (statusList.content[0]?.type === 'finished') {
 						const { freezeTargetAsInstalled } = await import('./snapshot');
-						await freezeTargetAsInstalled(dsId, params.targetId, actionId);
+						const { fetchActionTiming } = await import('./timing');
+						const timing = await fetchActionTiming(params.targetId, actionId);
+						await freezeTargetAsInstalled(dsId, params.targetId, actionId, timing);
 					}
 				} catch {
 					/* status lookup best-effort */
@@ -285,7 +287,7 @@ export const deploymentDeviceRoutes = withAuth(
 		},
 		{
 			auth: true,
-			companyRole: 'operator',
+			requireCapability: 'rollouts.abort',
 			params: deploymentActionParams,
 			detail: { tags: ['Deployments'], summary: 'Cancel deployment action' },
 			response: {

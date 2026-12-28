@@ -29,6 +29,12 @@ export const ErrorResponseSchema = t.Object({
 	/** Machine-readable error code (e.g. INVALID_PACKAGE, DUPLICATE_VERSION) —
 	 *  present when the handler provides one (kept for the mobile/console UX). */
 	code: t.Optional(t.String({ description: 'Machine-readable error code' })),
+	/** 403 permission denials: the capability that was missing. */
+	capability: t.Optional(t.String({ description: 'Missing capability (403)' })),
+	/** 403 permission denials: the caller's role in the company. */
+	role: t.Optional(t.String({ description: "Caller's company role (403)" })),
+	/** 403 permission denials: the lowest role that has it by default. */
+	requiredRole: t.Optional(t.String({ description: 'Minimum default role (403)' })),
 });
 
 /** Standard success response with message only */

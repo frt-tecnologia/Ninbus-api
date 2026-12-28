@@ -17,6 +17,7 @@ import { categoryMemberRoutes } from '@modules/categories/member-routes';
 import { companiesModule } from '@modules/companies';
 import { designationRoutes } from '@modules/companies/designation-routes';
 import { companyMemberRoutes } from '@modules/companies/member-routes';
+import { permissionsRoutes } from '@modules/companies/permissions-routes';
 import { deploymentsModule } from '@modules/deployments';
 import { deploymentDeviceRoutes } from '@modules/deployments/device-routes';
 import { devicesModule } from '@modules/devices';
@@ -182,6 +183,7 @@ export const createApp = () => {
 		.use(companiesModule)
 		.use(companyMemberRoutes)
 		.use(designationRoutes)
+		.use(permissionsRoutes)
 		.use(categoriesModule)
 		.use(categoryMemberRoutes)
 		.use(categoryArtifactRoutes)

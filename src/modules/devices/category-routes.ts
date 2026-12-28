@@ -75,7 +75,7 @@ export const deviceCategoryRoutes = withAuth(
 		},
 		{
 			auth: true,
-			companyRole: 'operator',
+			requireCapability: 'devices.write',
 			params: deviceParams,
 			body: assignCategoriesSchema,
 			detail: {

@@ -11,6 +11,7 @@ import { and, eq, inArray, isNull } from 'drizzle-orm';
 import { forceCloseActiveActionsForDS } from './actions';
 import { DeploymentNotFoundError } from './errors';
 import { freezeTargetAsCanceledIfNotInstalled, freezeTargetAsInstalled } from './snapshot';
+import { fetchActionTiming } from './timing';
 
 /** Verify that a hawkBit Distribution Set belongs to the given company. */
 export async function requireDeploymentOwnership(
@@ -155,7 +156,8 @@ async function closeTargetActionsForDs(controllerId: string, dsId: number): Prom
 				/* best-effort: treat as not installed */
 			}
 			if (installed) {
-				await freezeTargetAsInstalled(dsId, controllerId, action.id);
+				const timing = await fetchActionTiming(controllerId, action.id);
+				await freezeTargetAsInstalled(dsId, controllerId, action.id, timing);
 			}
 			if (action.type === 'cancel') {
 				await hawkbitTargets.forceQuitAction(controllerId, action.id);
